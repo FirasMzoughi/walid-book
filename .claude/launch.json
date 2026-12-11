@@ -1,0 +1,32 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 3000
+    },
+    {
+      "name": "demo",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "demo"
+      ],
+      "port": 3002
+    },
+    {
+      "name": "demo-prod",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "require('child_process').spawn(process.execPath,['node_modules/next/dist/bin/next','start','--port','3002'],{stdio:'inherit',env:{...process.env,DATA_DIR:'demo-data'}}).on('exit',c=>process.exit(c??0))"
+      ],
+      "port": 3002
+    }
+  ]
+}

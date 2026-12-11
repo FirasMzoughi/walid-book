@@ -1,0 +1,17 @@
+import { getUser } from "@/lib/auth";
+import { getBook } from "@/lib/library";
+import { coverImage } from "@/lib/pdf";
+
+/** Covers are the shop window: any signed-in account may see them. Pages stay protected. */
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const user = await getUser();
+  if (!user) return new Response(null, { status: 401 });
+
+  const book = getBook(Number((await params).id));
+  if (!book) return new Response(null, { status: 404 });
+
+  const image = await coverImage(book.file);
+  return new Response(new Uint8Array(image), {
+    headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" },
+  });
+}
