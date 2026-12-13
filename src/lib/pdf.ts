@@ -1,8 +1,8 @@
 import "server-only";
-import { createCanvas, loadImage } from "@napi-rs/canvas";
-import fs from "node:fs/promises";
+import { createCanvas } from "@napi-rs/canvas";
 import path from "node:path";
-import { BOOKS_DIR, CACHE_DIR } from "./db";
+import { q } from "./db";
+import { BOOKS_BUCKET, CACHE_BUCKET, getFile, listFolder, putFile, removeFiles } from "./storage";
 
 type PdfJs = typeof import("pdfjs-dist");
 
@@ -32,7 +32,27 @@ type Doc = Awaited<ReturnType<typeof openPdf>>;
 const READ_WIDTH = 1600;
 const COVER_WIDTH = 420;
 
-const openBook = async (file: string) => openPdf(await fs.readFile(path.join(BOOKS_DIR, file)));
+/** The last few PDFs read, so turning pages does not download the whole book each time. */
+const recentPdfs = new Map<string, Buffer>();
+const RECENT_PDFS = 4;
+
+/** Keeps a just-uploaded PDF at hand, so its first renders need no download. */
+export function rememberPdf(file: string, data: Buffer) {
+  recentPdfs.delete(file);
+  recentPdfs.set(file, data);
+  while (recentPdfs.size > RECENT_PDFS) recentPdfs.delete(recentPdfs.keys().next().value!);
+}
+
+async function openBook(file: string) {
+  let data = recentPdfs.get(file);
+  if (!data) {
+    const stored = await getFile(BOOKS_BUCKET, file);
+    if (!stored) throw new Error(`Book file not found: ${file}`);
+    data = stored;
+  }
+  rememberPdf(file, data);
+  return openPdf(data);
+}
 
 async function render(doc: Doc, pageNumber: number, width: number): Promise<Buffer> {
   const page = await doc.getPage(pageNumber);
@@ -49,30 +69,30 @@ async function render(doc: Doc, pageNumber: number, width: number): Promise<Buff
   return canvas.encode("jpeg", 88);
 }
 
-const cacheFolder = (file: string) => path.join(CACHE_DIR, path.basename(file, ".pdf"));
+const cacheFolder = (file: string) => path.basename(file, ".pdf");
+const cacheName = (pageNumber: number, width: number) => `${pageNumber}-${width}.jpg`;
 const cachePath = (file: string, pageNumber: number, width: number) =>
-  path.join(cacheFolder(file), `${pageNumber}-${width}.jpg`);
+  `${cacheFolder(file)}/${cacheName(pageNumber, width)}`;
 
-async function store(target: string, image: Buffer) {
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.writeFile(target, image);
-}
+const store = (target: string, image: Buffer) => putFile(CACHE_BUCKET, target, image, "image/jpeg");
 
 async function cachedPage(file: string, pageNumber: number, width: number): Promise<Buffer> {
   const target = cachePath(file, pageNumber, width);
+  const cached = await getFile(CACHE_BUCKET, target);
+  if (cached) return cached;
+  const doc = await openBook(file);
   try {
-    return await fs.readFile(target);
-  } catch {
-    const doc = await openBook(file);
-    try {
-      const image = await render(doc, pageNumber, width);
-      await store(target, image);
-      return image;
-    } finally {
-      await doc.destroy();
-    }
+    const image = await render(doc, pageNumber, width);
+    // A failed cache write must not stop the reader from getting the page.
+    await store(target, image).catch(() => {});
+    return image;
+  } finally {
+    await doc.destroy();
   }
 }
+
+/** False once the book was deleted or its PDF replaced. */
+const stillInUse = async (file: string) => (await q.get("SELECT 1 FROM books WHERE file = ?", file)) !== undefined;
 
 export function coverImage(file: string) {
   return cachedPage(file, 1, COVER_WIDTH);
@@ -91,13 +111,15 @@ export function warmCache(file: string, pages: number) {
   void (async () => {
     const doc = await openBook(file);
     try {
-      await store(cachePath(file, 1, COVER_WIDTH), await render(doc, 1, COVER_WIDTH));
+      const done = new Set(await listFolder(CACHE_BUCKET, cacheFolder(file)));
+      if (!done.has(cacheName(1, COVER_WIDTH))) {
+        await store(cachePath(file, 1, COVER_WIDTH), await render(doc, 1, COVER_WIDTH));
+      }
       for (let n = 1; n <= pages; n++) {
         // Stop if the book was deleted or replaced, rather than refilling its removed cache.
-        await fs.access(path.join(BOOKS_DIR, file));
-        const target = cachePath(file, n, READ_WIDTH);
-        const done = await fs.stat(target).then(() => true, () => false);
-        if (!done) await store(target, await render(doc, n, READ_WIDTH));
+        // (Not on page 1: the upload's own database row may not be saved yet.)
+        if (n > 1 && n % 10 === 1 && !(await stillInUse(file))) break;
+        if (!done.has(cacheName(n, READ_WIDTH))) await store(cachePath(file, n, READ_WIDTH), await render(doc, n, READ_WIDTH));
       }
     } finally {
       await doc.destroy();
@@ -107,30 +129,14 @@ export function warmCache(file: string, pages: number) {
     .finally(() => warming.delete(file));
 }
 
-/** A page picture with the reader's identity burned into the pixels. */
-export async function watermarkedPage(file: string, pageNumber: number, label: string) {
-  const image = await loadImage(await cachedPage(file, pageNumber, READ_WIDTH));
-  const { width, height } = image;
-  const canvas = createCanvas(width, height);
-  const context = canvas.getContext("2d");
-  context.drawImage(image, 0, 0);
-
-  context.font = `bold ${Math.round(width / 40)}px "Segoe UI", Arial, sans-serif`;
-  context.fillStyle = "rgba(90, 90, 110, 0.14)";
-  context.textAlign = "center";
-  context.translate(width / 2, height / 2);
-  context.rotate(-Math.PI / 6);
-  const reach = Math.hypot(width, height) / 2;
-  const stepX = context.measureText(label).width + width / 8;
-  for (let y = -reach, row = 0; y <= reach; y += width / 5, row++) {
-    for (let x = -reach + (row % 2) * (stepX / 2); x <= reach; x += stepX) {
-      context.fillText(label, x, y);
-    }
-  }
-  return canvas.encode("jpeg", 85);
+/** A page picture as the reader sees it (no name or email written on it). */
+export function pageImage(file: string, pageNumber: number) {
+  return cachedPage(file, pageNumber, READ_WIDTH);
 }
 
 export async function removeBookFiles(file: string) {
-  await fs.rm(path.join(BOOKS_DIR, file), { force: true });
-  await fs.rm(cacheFolder(file), { recursive: true, force: true });
+  recentPdfs.delete(file);
+  await removeFiles(BOOKS_BUCKET, [file]);
+  const folder = cacheFolder(file);
+  await removeFiles(CACHE_BUCKET, (await listFolder(CACHE_BUCKET, folder)).map((name) => `${folder}/${name}`));
 }

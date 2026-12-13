@@ -15,7 +15,7 @@ import { Modal } from "@/components/Modal";
 import { Field, SubjectIcon } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { subjectLabel, type Tone, termLabel, TONES, toTone } from "@/lib/catalog";
-import { db } from "@/lib/db";
+import { q } from "@/lib/db";
 import type { Messages } from "@/lib/i18n";
 import { listSubjectRows, listTermRows } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
@@ -78,17 +78,22 @@ function MoveButtons({
 export default async function CatalogPage() {
   await requireAdmin();
   const { t } = await getI18n();
-  const conn = db();
-  const subjects = listSubjectRows().map((row) => ({
+  const [subjectRows, termRows, bySubject, byTerm] = await Promise.all([
+    listSubjectRows(),
+    listTermRows(),
+    q.all<{ subject: string; n: number }>("SELECT subject, COUNT(*)::int AS n FROM books GROUP BY subject"),
+    q.all<{ term: number; n: number }>("SELECT term, COUNT(*)::int AS n FROM books GROUP BY term"),
+  ]);
+  const subjects = subjectRows.map((row) => ({
     ...row,
     label: subjectLabel(row, t),
     tone: toTone(row.tone),
-    books: (conn.prepare("SELECT COUNT(*) AS n FROM books WHERE subject = ?").get(row.key) as { n: number }).n,
+    books: bySubject.find((count) => count.subject === row.key)?.n ?? 0,
   }));
-  const terms = listTermRows().map((row) => ({
+  const terms = termRows.map((row) => ({
     ...row,
     label: termLabel(row, t),
-    books: (conn.prepare("SELECT COUNT(*) AS n FROM books WHERE term = ?").get(row.id) as { n: number }).n,
+    books: byTerm.find((count) => count.term === row.id)?.n ?? 0,
   }));
 
   return (

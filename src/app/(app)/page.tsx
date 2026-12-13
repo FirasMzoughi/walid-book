@@ -1,20 +1,31 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { Landing } from "@/components/Landing";
 import { type StoreBook, StoreView } from "@/components/StoreView";
 import { Empty } from "@/components/ui";
-import { requireUser } from "@/lib/auth";
+import { getUser, hasUsers, requireUser } from "@/lib/auth";
 import { formatPrice } from "@/lib/catalog";
 import { coverVersion, getCatalog, listBooks, listSections, ownershipFor } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
 
 export default async function StorePage({ searchParams }: { searchParams: Promise<{ welcome?: string }> }) {
+  // Visitors get the public home page (Google requires one); a brand-new site goes to setup.
+  if (!(await getUser())) {
+    if (!(await hasUsers())) redirect("/setup");
+    return <Landing />;
+  }
   const user = await requireUser();
   const { t, locale } = await getI18n();
   const welcome = (await searchParams).welcome === "1";
 
-  const books = listBooks();
-  const ownership = ownershipFor(user);
-  const grades = listSections().filter((section) => books.some((book) => book.section_id === section.id));
+  const [books, ownership, sections, catalog] = await Promise.all([
+    listBooks(),
+    ownershipFor(user),
+    listSections(),
+    getCatalog(t),
+  ]);
+  const grades = sections.filter((section) => books.some((book) => book.section_id === section.id));
   const items: StoreBook[] = books.map((book) => ({
     id: book.id,
     sectionId: book.section_id,
@@ -96,7 +107,7 @@ export default async function StorePage({ searchParams }: { searchParams: Promis
       {items.length === 0 ? (
         <Empty icon={<Icon.Bag />} title={t.noBooks} hint={t.noSectionsHint} />
       ) : (
-        <StoreView grades={grades} books={items} catalog={getCatalog(t)} />
+        <StoreView grades={grades} books={items} catalog={catalog} />
       )}
     </>
   );

@@ -1,8 +1,5 @@
 import { redirect } from "next/navigation";
-import { login } from "@/actions/auth";
-import { ActionForm } from "@/components/ActionForm";
 import { Icon } from "@/components/icons";
-import { Field } from "@/components/ui";
 import { getUser, hasUsers } from "@/lib/auth";
 import { googleConfigured } from "@/lib/google";
 import type { MessageKey } from "@/lib/i18n";
@@ -11,7 +8,7 @@ import { getI18n } from "@/lib/locale";
 const ERRORS: MessageKey[] = ["notAllowed", "googleFailed", "googleNotConfigured"];
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  if (!hasUsers()) redirect("/setup");
+  if (!(await hasUsers())) redirect("/setup");
   if (await getUser()) redirect("/");
   const { t } = await getI18n();
   const { error } = await searchParams;
@@ -48,21 +45,6 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <GoogleLogo />
         {t.continueWithGoogle}
       </a>
-
-      <details className="admin-login">
-        <summary>
-          <Icon.Lock />
-          {t.adminSignIn}
-        </summary>
-        <ActionForm action={login} submit={t.login} block>
-          <Field label={t.username}>
-            <input className="input" name="username" autoComplete="username" required dir="auto" />
-          </Field>
-          <Field label={t.password}>
-            <input className="input" name="password" type="password" autoComplete="current-password" required />
-          </Field>
-        </ActionForm>
-      </details>
     </>
   );
 }

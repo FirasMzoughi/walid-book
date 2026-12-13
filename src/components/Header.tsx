@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { logout } from "@/actions/auth";
-import { db } from "@/lib/db";
+import { q } from "@/lib/db";
 import { initials } from "@/lib/format";
 import { pendingCount } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
@@ -15,12 +15,11 @@ export async function Header({ user }: { user: User }) {
   const admin = user.role === "admin";
   // Admins see the queue waiting for them; readers see their own requests in progress.
   const pending = admin
-    ? pendingCount()
-    : (
-        db().prepare("SELECT COUNT(*) AS n FROM requests WHERE user_id = ? AND status = 'pending'").get(user.id) as {
-          n: number;
-        }
-      ).n;
+    ? await pendingCount()
+    : (await q.get<{ n: number }>(
+        "SELECT COUNT(*)::int AS n FROM requests WHERE user_id = ? AND status = 'pending'",
+        user.id,
+      ))!.n;
 
   return (
     <header className="topbar">

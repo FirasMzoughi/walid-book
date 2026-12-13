@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { Preferences } from "@/components/Preferences";
 import { Steps } from "@/components/Steps";
@@ -46,6 +47,10 @@ export default async function AuthLayout({ children }: { children: React.ReactNo
           </div>
         </div>
         <div className="auth-card">{children}</div>
+        <p className="auth-legal">
+          <Link href="/privacy">{t.privacy}</Link>
+          <Link href="/terms">{t.termsOfUse}</Link>
+        </p>
       </main>
     </div>
   );

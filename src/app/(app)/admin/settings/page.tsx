@@ -4,7 +4,7 @@ import { Icon } from "@/components/icons";
 import { Field } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { formatPrice } from "@/lib/catalog";
-import { db } from "@/lib/db";
+import { q } from "@/lib/db";
 import { type Locale, type MessageKey, messages } from "@/lib/i18n";
 import { getSettings } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
@@ -19,11 +19,12 @@ export async function generateMetadata() {
 export default async function SettingsPage() {
   await requireAdmin();
   const { t, locale } = await getI18n();
-  const settings = getSettings();
+  const [settings, rows] = await Promise.all([
+    getSettings(),
+    q.all<{ key: string; value: string }>("SELECT key, value FROM settings WHERE key LIKE ?", `text_${locale}_%`),
+  ]);
   // What the admin wrote for this language (empty = the built-in text, shown as placeholder).
-  const written = (key: string) =>
-    (db().prepare("SELECT value FROM settings WHERE key = ?").get(textSetting(locale, key)) as { value: string } | undefined)
-      ?.value ?? "";
+  const written = (key: string) => rows.find((row) => row.key === textSetting(locale, key))?.value ?? "";
 
   return (
     <>

@@ -7,33 +7,36 @@ import { PermissionsEditor } from "@/components/PermissionsEditor";
 import { RequestRow } from "@/components/RequestRow";
 import { Crumbs, Field } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { q } from "@/lib/db";
+import { intOf } from "@/lib/forms";
 import { initials } from "@/lib/format";
 import { groupBySection, listBooks, listRequestsOf, listSections } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
 import type { User } from "@/lib/types";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  const row = db().prepare("SELECT name FROM users WHERE id = ?").get(Number((await params).id)) as
-    | { name: string }
-    | undefined;
+  const row = await q.get<{ name: string }>("SELECT name FROM users WHERE id = ?", intOf((await params).id));
   return { title: row?.name };
 }
 
 export default async function UserPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin();
   const { t, locale } = await getI18n();
-  const user = db()
-    .prepare("SELECT id, username, name, email, role FROM users WHERE id = ?")
-    .get(Number((await params).id)) as User | undefined;
+  const user = await q.get<User>(
+    "SELECT id, username, name, email, role FROM users WHERE id = ?",
+    intOf((await params).id),
+  );
   if (!user) notFound();
 
   const isSelf = user.id === admin.id;
-  const requests = listRequestsOf(user.id);
-  const granted = (
-    db().prepare("SELECT book_id FROM permissions WHERE user_id = ?").all(user.id) as { book_id: number }[]
-  ).map((row) => row.book_id);
-  const groups = groupBySection(listSections(), listBooks())
+  const [requests, grantedRows, sections, books] = await Promise.all([
+    listRequestsOf(user.id),
+    q.all<{ book_id: number }>("SELECT book_id FROM permissions WHERE user_id = ?", user.id),
+    listSections(),
+    listBooks(),
+  ]);
+  const granted = grantedRows.map((row) => row.book_id);
+  const groups = groupBySection(sections, books)
     .filter((section) => section.books.length > 0)
     .map((section) => ({
       id: section.id,
@@ -115,11 +118,6 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
                       <option value="user">{t.roleUser}</option>
                       <option value="admin">{t.roleAdmin}</option>
                     </select>
-                  </Field>
-                )}
-                {user.role === "admin" && (
-                  <Field label={t.fallbackPassword} hint={`${t.fallbackHint} ${t.newPasswordHint}`}>
-                    <input className="input" name="password" type="password" minLength={8} autoComplete="new-password" />
                   </Field>
                 )}
               </ActionForm>

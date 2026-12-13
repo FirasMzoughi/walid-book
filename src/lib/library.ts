@@ -1,43 +1,45 @@
 import "server-only";
 import { type Catalog, type SubjectRow, subjectLabel, type TermRow, termLabel, toTone } from "./catalog";
-import { db } from "./db";
+import { q } from "./db";
+import { intOf } from "./forms";
 import type { Messages } from "./i18n";
 import type { Book, Ownership, RequestStatus, Section, User } from "./types";
 
-export function listSections(): Section[] {
-  return db().prepare("SELECT id, name FROM sections ORDER BY name").all() as Section[];
+export function listSections(): Promise<Section[]> {
+  return q.all<Section>("SELECT id, name FROM sections ORDER BY name");
 }
 
-export function getSection(id: number): Section | undefined {
-  return db().prepare("SELECT id, name FROM sections WHERE id = ?").get(id) as Section | undefined;
+export function getSection(id: number): Promise<Section | undefined> {
+  return q.get<Section>("SELECT id, name FROM sections WHERE id = ?", intOf(id));
 }
 
 /** In the administrator's subject order, then by term (whole-year books last), then by title. */
-const bookOrder = (b = "") => `COALESCE((SELECT position FROM subjects WHERE key = ${b}subject), 999),
-  ${b}term = 0, COALESCE((SELECT position FROM terms WHERE id = ${b}term), 999), ${b}title`;
+const bookOrder = (b = "books.") => `COALESCE((SELECT position FROM subjects WHERE key = ${b}subject), 999),
+  ${b}term = 0, COALESCE((SELECT position FROM terms WHERE terms.id = ${b}term), 999), ${b}title`;
 
-export function listSubjectRows(): SubjectRow[] {
-  return db().prepare("SELECT key, name, tone, position FROM subjects ORDER BY position, rowid").all() as SubjectRow[];
+export function listSubjectRows(): Promise<SubjectRow[]> {
+  return q.all<SubjectRow>("SELECT key, name, tone, position FROM subjects ORDER BY position, key");
 }
 
-export function listTermRows(): TermRow[] {
-  return db().prepare("SELECT id, name, position FROM terms ORDER BY position, id").all() as TermRow[];
+export function listTermRows(): Promise<TermRow[]> {
+  return q.all<TermRow>("SELECT id, name, position FROM terms ORDER BY position, id");
 }
 
 /** Subjects and terms with their names in the reader's language. */
-export function getCatalog(t: Messages): Catalog {
+export async function getCatalog(t: Messages): Promise<Catalog> {
+  const [subjects, terms] = await Promise.all([listSubjectRows(), listTermRows()]);
   return {
-    subjects: listSubjectRows().map((row) => ({ key: row.key, name: subjectLabel(row, t), tone: toTone(row.tone) })),
-    terms: listTermRows().map((row) => ({ id: row.id, name: termLabel(row, t) })),
+    subjects: subjects.map((row) => ({ key: row.key, name: subjectLabel(row, t), tone: toTone(row.tone) })),
+    terms: terms.map((row) => ({ id: row.id, name: termLabel(row, t) })),
   };
 }
 
-export function listBooks(): Book[] {
-  return db().prepare(`SELECT * FROM books ORDER BY ${bookOrder()}`).all() as Book[];
+export function listBooks(): Promise<Book[]> {
+  return q.all<Book>(`SELECT * FROM books ORDER BY ${bookOrder()}`);
 }
 
-export function getBook(id: number): Book | undefined {
-  return db().prepare("SELECT * FROM books WHERE id = ?").get(id) as Book | undefined;
+export function getBook(id: number): Promise<Book | undefined> {
+  return q.get<Book>("SELECT * FROM books WHERE id = ?", intOf(id));
 }
 
 export function groupBySection(sections: Section[], books: Book[]) {
@@ -47,46 +49,41 @@ export function groupBySection(sections: Section[], books: Book[]) {
   }));
 }
 
-export function countReaders(): number {
-  return (db().prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'user'").get() as { n: number }).n;
+export async function countReaders(): Promise<number> {
+  return (await q.get<{ n: number }>("SELECT COUNT(*)::int AS n FROM users WHERE role = 'user'"))!.n;
 }
 
 /** The single access rule: admins read everything, readers only what was granted to them. */
-export function listBooksFor(user: User): Book[] {
+export function listBooksFor(user: User): Promise<Book[]> {
   if (user.role === "admin") return listBooks();
-  return db()
-    .prepare(
-      `SELECT b.* FROM books b JOIN permissions p ON p.book_id = b.id
-       WHERE p.user_id = ? ORDER BY ${bookOrder("b.")}`,
-    )
-    .all(user.id) as Book[];
+  return q.all<Book>(
+    `SELECT b.* FROM books b JOIN permissions p ON p.book_id = b.id
+     WHERE p.user_id = ? ORDER BY ${bookOrder("b.")}`,
+    user.id,
+  );
 }
 
-export function getBookFor(user: User, bookId: number): Book | undefined {
-  const book = getBook(bookId);
+export async function getBookFor(user: User, bookId: number): Promise<Book | undefined> {
+  const book = await getBook(bookId);
   if (!book || user.role === "admin") return book;
-  const allowed = db()
-    .prepare("SELECT 1 FROM permissions WHERE user_id = ? AND book_id = ?")
-    .get(user.id, book.id);
+  const allowed = await q.get("SELECT 1 FROM permissions WHERE user_id = ? AND book_id = ?", user.id, book.id);
   return allowed ? book : undefined;
 }
 
 /** Each book's state for this reader. A granted permission always wins over a request. */
-export function ownershipFor(user: User): Map<number, Ownership> {
+export async function ownershipFor(user: User): Promise<Map<number, Ownership>> {
   const result = new Map<number, Ownership>();
   if (user.role === "admin") {
-    for (const book of listBooks()) result.set(book.id, "owned");
+    for (const book of await listBooks()) result.set(book.id, "owned");
     return result;
   }
-  const requests = db().prepare("SELECT book_id, status FROM requests WHERE user_id = ?").all(user.id) as {
-    book_id: number;
-    status: RequestStatus;
-  }[];
+  const requests = await q.all<{ book_id: number; status: RequestStatus }>(
+    "SELECT book_id, status FROM requests WHERE user_id = ?",
+    user.id,
+  );
   // An approved request whose access was later removed by the admin can be asked again.
   for (const row of requests) if (row.status !== "approved") result.set(row.book_id, row.status);
-  const granted = db().prepare("SELECT book_id FROM permissions WHERE user_id = ?").all(user.id) as {
-    book_id: number;
-  }[];
+  const granted = await q.all<{ book_id: number }>("SELECT book_id FROM permissions WHERE user_id = ?", user.id);
   for (const row of granted) result.set(row.book_id, "owned");
   return result;
 }
@@ -115,39 +112,36 @@ const REQUEST_SELECT = `
   JOIN books b ON b.id = r.book_id
   JOIN sections s ON s.id = b.section_id`;
 
-export function listRequests(status?: RequestStatus, limit = 500): RequestRow[] {
+export function listRequests(status?: RequestStatus, limit = 500): Promise<RequestRow[]> {
   const where = status ? "WHERE r.status = ?" : "";
   const order = status === "pending" ? "r.created_at ASC" : "COALESCE(r.decided_at, r.created_at) DESC";
-  const statement = db().prepare(`${REQUEST_SELECT} ${where} ORDER BY ${order} LIMIT ${Math.floor(limit)}`);
-  return (status ? statement.all(status) : statement.all()) as RequestRow[];
+  const query = `${REQUEST_SELECT} ${where} ORDER BY ${order} LIMIT ${Math.floor(limit)}`;
+  return status ? q.all<RequestRow>(query, status) : q.all<RequestRow>(query);
 }
 
-export function listRequestsOf(userId: number): RequestRow[] {
-  return db()
-    .prepare(`${REQUEST_SELECT} WHERE r.user_id = ? ORDER BY r.created_at DESC`)
-    .all(userId) as RequestRow[];
+export function listRequestsOf(userId: number): Promise<RequestRow[]> {
+  return q.all<RequestRow>(`${REQUEST_SELECT} WHERE r.user_id = ? ORDER BY r.created_at DESC`, userId);
 }
 
-export function countRequests(): Record<RequestStatus, number> {
+export async function countRequests(): Promise<Record<RequestStatus, number>> {
   const counts = { pending: 0, approved: 0, rejected: 0 };
-  const rows = db().prepare("SELECT status, COUNT(*) AS n FROM requests GROUP BY status").all() as {
-    status: RequestStatus;
-    n: number;
-  }[];
+  const rows = await q.all<{ status: RequestStatus; n: number }>(
+    "SELECT status, COUNT(*)::int AS n FROM requests GROUP BY status",
+  );
   for (const row of rows) counts[row.status] = row.n;
   return counts;
 }
 
-export function pendingCount(): number {
-  return (db().prepare("SELECT COUNT(*) AS n FROM requests WHERE status = 'pending'").get() as { n: number }).n;
+export async function pendingCount(): Promise<number> {
+  return (await q.get<{ n: number }>("SELECT COUNT(*)::int AS n FROM requests WHERE status = 'pending'"))!.n;
 }
 
 /* ---------------------------------------------------------------- Settings */
 
 export type SettingKey = "payment_info" | "contact_phone" | "contact_email";
 
-export function getSettings(): Record<SettingKey, string> {
-  const rows = db().prepare("SELECT key, value FROM settings").all() as { key: SettingKey; value: string }[];
+export async function getSettings(): Promise<Record<SettingKey, string>> {
+  const rows = await q.all<{ key: SettingKey; value: string }>("SELECT key, value FROM settings");
   const settings = { payment_info: "", contact_phone: "", contact_email: "" };
   for (const row of rows) if (row.key in settings) settings[row.key] = row.value;
   return settings;

@@ -1,16 +1,21 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { STATE_COOKIE, VERIFIER_COOKIE, googleConfigured, startSignIn } from "@/lib/google";
+import { VERIFIER_COOKIE, googleConfigured, startSignIn } from "@/lib/google";
 
 export async function GET(request: Request) {
   if (!googleConfigured()) redirect("/login?error=googleNotConfigured");
 
-  const { url, state, verifier } = startSignIn(request);
+  // Sign in on one address only (CANONICAL_HOST, e.g. www.maktabatwalid.com): it is the one in
+  // Supabase's redirect list, and the verifier cookie must be set on the host the callback hits.
+  const canonical = process.env.CANONICAL_HOST;
+  const host = (await headers()).get("x-forwarded-host")?.split(",")[0]?.trim() || (await headers()).get("host");
+  if (canonical && host && host !== canonical && !host.startsWith("localhost")) {
+    redirect(`https://${canonical}/api/auth/google`);
+  }
+
+  const { url, verifier } = startSignIn(request);
   const https = (await headers()).get("x-forwarded-proto")?.startsWith("https") ?? false;
-  const store = await cookies();
-  // Short-lived and "lax", so they come back with Google's top-level redirect.
-  const options = { httpOnly: true, sameSite: "lax" as const, secure: https, path: "/", maxAge: 600 };
-  store.set(STATE_COOKIE, state, options);
-  store.set(VERIFIER_COOKIE, verifier, options);
+  // Short-lived and "lax", so it comes back with the top-level redirect from Supabase.
+  (await cookies()).set(VERIFIER_COOKIE, verifier, { httpOnly: true, sameSite: "lax", secure: https, path: "/", maxAge: 600 });
   redirect(url);
 }

@@ -15,7 +15,7 @@ const WHEEL_TURN_MS = 450; // at fit size, one wheel flick turns one page
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
- * Pages arrive from the server as watermarked pictures and are painted on a canvas:
+ * Pages arrive from the server as pictures and are painted on a canvas:
  * the PDF itself never reaches the browser.
  */
 export function Reader({

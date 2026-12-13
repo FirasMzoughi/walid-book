@@ -7,7 +7,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const user = await getUser();
   if (!user) return new Response(null, { status: 401 });
 
-  const book = getBook(Number((await params).id));
+  const book = await getBook(Number((await params).id));
   if (!book) return new Response(null, { status: 404 });
 
   const image = await coverImage(book.file);

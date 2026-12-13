@@ -6,7 +6,7 @@ import { Icon } from "@/components/icons";
 import { BookTags, Cover, Field, StatusBadge } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { findSubject, formatPrice } from "@/lib/catalog";
-import { db } from "@/lib/db";
+import { q } from "@/lib/db";
 import { formatDate, initials } from "@/lib/format";
 import { coverVersion, getCatalog, getSettings, listBooksFor, listRequestsOf } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
@@ -18,17 +18,18 @@ export async function generateMetadata() {
 export default async function ProfilePage() {
   const user = await requireUser();
   const { t, locale } = await getI18n();
-  const { created_at } = db().prepare("SELECT created_at FROM users WHERE id = ?").get(user.id) as {
-    created_at: string;
-  };
-  const books = user.role === "admin" ? [] : listBooksFor(user);
-  const requests = listRequestsOf(user.id);
+  const [row, books, requests, settings, catalog] = await Promise.all([
+    q.get<{ created_at: string }>("SELECT created_at FROM users WHERE id = ?", user.id),
+    user.role === "admin" ? [] : listBooksFor(user),
+    listRequestsOf(user.id),
+    getSettings(),
+    getCatalog(t),
+  ]);
+  const created_at = row!.created_at;
   const pending = requests.filter((request) => request.status === "pending").length;
   const spent = requests
     .filter((request) => request.status === "approved")
     .reduce((sum, request) => sum + request.price, 0);
-  const settings = getSettings();
-  const catalog = getCatalog(t);
 
   const stats = [
     { icon: <Icon.BookOpen />, value: String(books.length), label: t.ownedBooks, tone: "teal" },

@@ -16,8 +16,8 @@ export async function generateMetadata() {
 export default async function ClassesPage() {
   await requireAdmin();
   const { t } = await getI18n();
-  const books = listBooks();
-  const sections = groupBySection(listSections(), books);
+  const [books, sectionRows] = await Promise.all([listBooks(), listSections()]);
+  const sections = groupBySection(sectionRows, books);
 
 
   return (

@@ -12,7 +12,7 @@ export async function generateMetadata() {
 export default async function HelpPage() {
   await requireUser();
   const { t } = await getI18n();
-  const settings = getSettings();
+  const settings = await getSettings();
   const faq = [
     { q: t.faq1q, a: t.faq1a },
     { q: t.faq2q, a: t.faq2a },

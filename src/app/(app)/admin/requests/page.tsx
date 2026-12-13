@@ -19,8 +19,7 @@ export default async function RequestsPage({ searchParams }: { searchParams: Pro
   const asked = (await searchParams).status;
   const status: RequestStatus | undefined =
     asked === "all" ? undefined : STATUSES.find((value) => value === asked) ?? "pending";
-  const counts = countRequests();
-  const requests = listRequests(status);
+  const [counts, requests] = await Promise.all([countRequests(), listRequests(status)]);
 
   const tabs = [
     { key: "pending", label: t.tabPending, count: counts.pending },

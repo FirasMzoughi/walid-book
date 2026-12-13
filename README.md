@@ -27,45 +27,45 @@ npm run dev
 - **المشتركون**: كتب كل مشترك وطلباته، ومنح الكتب يدويًا.
 - **الإعدادات**: طريقة الدفع ورقم الهاتف والبريد، وتظهر تحت زر الطلب.
 
-## تسجيل الدخول عبر Google
+## Supabase (قاعدة البيانات والملفات وتسجيل الدخول)
 
-1. في [Google Cloud Console](https://console.cloud.google.com/apis/credentials) أنشئ
-   **OAuth client ID** من نوع **Web application**.
-2. في **Authorized redirect URIs** أضف:
-   - `http://localhost:3000/api/auth/google/callback` (للتطوير، و`3002` للنسخة التجريبية)
+كل شيء في مشروع Supabase واحد:
+- **قاعدة البيانات** (Postgres): الجداول تُنشأ تلقائيًا عند أول تشغيل.
+- **Storage**: ملفات PDF في حاوية خاصة `books`، والصفحات المرسومة في `page-cache`. تُنشآن تلقائيًا.
+- **Auth**: تسجيل الدخول عبر Google يمر عبر Supabase.
+
+### الإعداد
+1. انسخ `.env.example` إلى `.env.local` واملأ القيم من لوحة Supabase:
+   - `DATABASE_URL`: ‏Connect ← **Session pooler** (ضع كلمة سر قاعدة البيانات مكان `[YOUR-PASSWORD]`).
+   - `SUPABASE_URL` و`SUPABASE_PUBLISHABLE_KEY` و`SUPABASE_SECRET_KEY`: ‏Project Settings ← API Keys.
+2. **Google**: في [Google Cloud Console](https://console.cloud.google.com/apis/credentials) أنشئ
+   **OAuth client ID** من نوع **Web application**، وفي **Authorized redirect URIs** ضع:
+   `https://<project-ref>.supabase.co/auth/v1/callback`
+3. في Supabase: ‏Authentication ← Sign In / Providers ← **Google**: فعّله والصق Client ID وClient Secret.
+4. في Supabase: ‏Authentication ← URL Configuration ← **Redirect URLs** أضف:
+   - `http://localhost:3000/api/auth/google/callback`
    - `https://your-domain/api/auth/google/callback` (للموقع المنشور)
-3. أنشئ ملف `.env.local` في جذر المشروع:
+5. أعد تشغيل الموقع.
 
-   ```
-   GOOGLE_CLIENT_ID=...
-   GOOGLE_CLIENT_SECRET=...
-   # فقط إذا كان الموقع خلف بروكسي ولا يعرف عنوانه الحقيقي:
-   # APP_URL=https://your-domain
-   ```
-
-4. أعد تشغيل الموقع.
+`SUPABASE_SECRET_KEY` وكلمة سر قاعدة البيانات سريتان: لا تضعهما في git ولا في المتصفح.
+الحد الأقصى لحجم الملف في خطة Supabase المجانية 50 ميغابايت لكل PDF.
 
 ## الحماية
 
 - ملف PDF لا يُرسل أبدًا إلى المتصفح؛ الخادم يرسل صورة لكل صفحة بعد التحقق من الصلاحية.
-- كل صورة عليها علامة مائية باسم القارئ والتاريخ.
-- لا يمكن لأي موقع منع تصوير الشاشة؛ العلامة المائية تكشف مصدر التسريب.
+- لا تُكتب أي علامة مائية (اسم أو بريد) على الصفحات، بطلب من صاحب الموقع.
+- لا يمكن لأي موقع منع تصوير الشاشة.
 
 ## البيانات
 
-كل البيانات (قاعدة البيانات وملفات الكتب) في مجلد `data/`. **انسخه احتياطيًا بانتظام.**
-يمكن تغيير مكانه بمتغير البيئة `DATA_DIR`.
+كل البيانات (قاعدة البيانات وملفات الكتب) في Supabase، لا شيء على قرص الخادم.
 
 ## النشر على الإنترنت
 
-يلزم خادم Node.js بقرص دائم (VPS مثلًا) مع HTTPS. الاستضافات بدون قرص دائم مثل Vercel لا تناسب هذا الإعداد.
+بما أن البيانات في Supabase، يمكن النشر على أي خادم Node.js مع HTTPS. على الاستضافات «بلا خادم» مثل Vercel
+تُرسم صفحات الكتاب عند أول فتح بدل رسمها مسبقًا بعد الرفع.
 أنشئ حساب المدير فور تشغيل الموقع، قبل إعطاء رابطه لأي أحد.
 
 ## نسخة تجريبية
 
-```
-npm run demo:seed   # ينشئ متجرًا تجريبيًا في demo-data/: 24 كتابًا مولّدًا (السنة 3–6، رياضيات وإيقاظ علمي، 3 ثلاثيات)
-npm run demo        # يشغّلها على http://localhost:3002
-```
-
-حساب المدير التجريبي ومشتركون وطلبات تجريبية مكتوبة في `scripts/seed-demo.mjs`. مجلد `data/` الحقيقي لا يتأثر.
+سكربتات `scripts/demo.mjs` و`scripts/seed-demo.mjs` كُتبت للنسخة القديمة (SQLite) ولا تعمل مع Supabase.

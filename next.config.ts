@@ -2,7 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
-  serverExternalPackages: ["better-sqlite3", "pdfjs-dist", "@napi-rs/canvas"],
+  // The folder above has its own package-lock.json; this app's root is here.
+  turbopack: { root: process.cwd() },
+  serverExternalPackages: ["postgres", "pdfjs-dist", "@napi-rs/canvas"],
   poweredByHeader: false,
   experimental: {
     // PDF uploads go through server actions.

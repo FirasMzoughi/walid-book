@@ -15,9 +15,13 @@ export async function generateMetadata() {
 export default async function MyBooksPage() {
   const user = await requireUser();
   const { t, locale } = await getI18n();
-  const books = listBooksFor(user);
+  const [books, allRequests, sections] = await Promise.all([
+    listBooksFor(user),
+    listRequestsOf(user.id),
+    listSections(),
+  ]);
   // Approved requests are already on the shelves above; list only what is still open or refused.
-  const requests = listRequestsOf(user.id).filter((request) => request.status !== "approved");
+  const requests = allRequests.filter((request) => request.status !== "approved");
 
   const heading = (
     <div>
@@ -27,7 +31,7 @@ export default async function MyBooksPage() {
     </div>
   );
 
-  const shelves = groupBySection(listSections(), books)
+  const shelves = groupBySection(sections, books)
     .filter((section) => section.books.length > 0)
     .map((section) => ({
       id: section.id,

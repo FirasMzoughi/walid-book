@@ -4,6 +4,12 @@ export type ActionState = { error?: MessageKey; ok?: MessageKey };
 
 export const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 
+/** A database id from a form field or URL: a whole number that fits Postgres "integer", else 0 (matches nothing). */
+export const intOf = (value: unknown) => {
+  const n = Number(value);
+  return Number.isInteger(n) && Math.abs(n) < 2 ** 31 ? n : 0;
+};
+
 export const MIN_PASSWORD = 8;
 export const MAX_PDF_BYTES = 100 * 1024 * 1024;
 
@@ -18,15 +24,11 @@ export function readName(form: FormData): string | null {
   return name && name.length <= 80 ? name : null;
 }
 
-/** The first administrator: Google email plus a fallback username and password. */
+/** The first administrator: a name and the Gmail address they will sign in with. */
 export function readAdminAccount(form: FormData) {
   const name = readName(form);
   const email = readEmail(form);
-  const username = text(form, "username");
-  const password = String(form.get("password") ?? "");
   if (!name) return { error: "required" as const };
   if (!email) return { error: "badEmail" as const };
-  if (!/^[\p{L}\p{N}._@-]{3,60}$/u.test(username)) return { error: "badUsername" as const };
-  if (password.length < MIN_PASSWORD) return { error: "shortPassword" as const };
-  return { name, email, username, password };
+  return { name, email };
 }

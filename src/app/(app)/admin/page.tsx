@@ -4,7 +4,7 @@ import { Icon } from "@/components/icons";
 import { Cover, Empty } from "@/components/ui";
 import { requireAdmin } from "@/lib/auth";
 import { formatPrice } from "@/lib/catalog";
-import { db } from "@/lib/db";
+import { q } from "@/lib/db";
 import { formatDate, initials } from "@/lib/format";
 import { countReaders, countRequests, listBooks, listRequests, listSections } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
@@ -16,36 +16,35 @@ export async function generateMetadata() {
 export default async function DashboardPage() {
   const admin = await requireAdmin();
   const { t, locale } = await getI18n();
-  const counts = countRequests();
-  const pending = listRequests("pending", 6);
-  const revenue = (
-    db().prepare("SELECT COALESCE(SUM(price), 0) AS total FROM requests WHERE status = 'approved'").get() as {
-      total: number;
-    }
-  ).total;
-  const unlocked = (
-    db().prepare("SELECT COUNT(*) AS n FROM permissions p JOIN users u ON u.id = p.user_id WHERE u.role = 'user'").get() as {
-      n: number;
-    }
-  ).n;
-  const top = db()
-    .prepare(
-      `SELECT b.id, b.title, b.file, s.name AS section, COUNT(r.id) AS n
+  const [counts, pending, revenueRow, unlockedRow, top, newcomers, readers, books, sections] = await Promise.all([
+    countRequests(),
+    listRequests("pending", 6),
+    q.get<{ total: number }>("SELECT COALESCE(SUM(price), 0)::float8 AS total FROM requests WHERE status = 'approved'"),
+    q.get<{ n: number }>(
+      "SELECT COUNT(*)::int AS n FROM permissions p JOIN users u ON u.id = p.user_id WHERE u.role = 'user'",
+    ),
+    q.all<{ id: number; title: string; file: string; section: string; n: number }>(
+      `SELECT b.id, b.title, b.file, s.name AS section, COUNT(r.id)::int AS n
        FROM books b JOIN sections s ON s.id = b.section_id
        JOIN requests r ON r.book_id = b.id AND r.status != 'rejected'
-       GROUP BY b.id ORDER BY n DESC, b.title LIMIT 5`,
-    )
-    .all() as { id: number; title: string; file: string; section: string; n: number }[];
-  const newcomers = db()
-    .prepare("SELECT id, name, email, created_at FROM users WHERE role = 'user' ORDER BY created_at DESC, id DESC LIMIT 5")
-    .all() as { id: number; name: string; email: string | null; created_at: string }[];
+       GROUP BY b.id, s.name ORDER BY n DESC, b.title LIMIT 5`,
+    ),
+    q.all<{ id: number; name: string; email: string | null; created_at: string }>(
+      "SELECT id, name, email, created_at FROM users WHERE role = 'user' ORDER BY created_at DESC, id DESC LIMIT 5",
+    ),
+    countReaders(),
+    listBooks(),
+    listSections(),
+  ]);
+  const revenue = revenueRow!.total;
+  const unlocked = unlockedRow!.n;
   const maxTop = Math.max(1, ...top.map((row) => row.n));
 
   const stats = [
     { icon: <Icon.Inbox />, label: t.pendingRequests, value: String(counts.pending), href: "/admin/requests", tone: "warn" },
     { icon: <Icon.Coins />, label: t.revenue, value: formatPrice(revenue, locale, "0"), href: "/admin/requests?status=approved", tone: "ok" },
     { icon: <Icon.CheckCircle />, label: t.copiesSold, value: String(unlocked), href: "/admin/users", tone: "" },
-    { icon: <Icon.Users />, label: t.subscribers, value: String(countReaders()), href: "/admin/users", tone: "" },
+    { icon: <Icon.Users />, label: t.subscribers, value: String(readers), href: "/admin/users", tone: "" },
   ];
 
   return (
@@ -59,8 +58,8 @@ export default async function DashboardPage() {
             {admin.name}
           </h1>
           <p className="lede">
-            <span className="num">{listBooks().length}</span> {t.bookCount} ·{" "}
-            <span className="num">{listSections().length}</span> {t.statSections}
+            <span className="num">{books.length}</span> {t.bookCount} ·{" "}
+            <span className="num">{sections.length}</span> {t.statSections}
           </p>
         </div>
         <div className="head-actions">

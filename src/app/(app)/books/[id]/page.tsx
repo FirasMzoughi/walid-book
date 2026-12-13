@@ -14,22 +14,25 @@ import { getI18n } from "@/lib/locale";
 type Props = { params: Promise<{ id: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  return { title: getBook(Number((await params).id))?.title };
+  return { title: (await getBook(Number((await params).id)))?.title };
 }
 
 export default async function BookPage({ params }: Props) {
   const user = await requireUser();
   const { t, locale } = await getI18n();
-  const book = getBook(Number((await params).id));
+  const book = await getBook(Number((await params).id));
   if (!book) notFound();
-  const section = getSection(book.section_id);
-  const ownership = ownershipFor(user);
+  const [section, ownership, settings, catalog, allBooks] = await Promise.all([
+    getSection(book.section_id),
+    ownershipFor(user),
+    getSettings(),
+    getCatalog(t),
+    listBooks(),
+  ]);
   const status = ownership.get(book.id) ?? "none";
-  const settings = getSettings();
   const price = formatPrice(book.price, locale, t.free);
-  const catalog = getCatalog(t);
 
-  const related: StoreBook[] = listBooks()
+  const related: StoreBook[] = allBooks
     .filter((other) => other.section_id === book.section_id && other.id !== book.id)
     .slice(0, 6)
     .map((other) => ({

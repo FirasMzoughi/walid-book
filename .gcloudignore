@@ -1,0 +1,10 @@
+# Files not uploaded by "gcloud run deploy --source .". Secrets stay on this computer.
+node_modules/
+.next/
+.env*
+!.env.example
+data/
+demo-data/
+screenshots/
+.claude/
+*.tsbuildinfo

@@ -8,7 +8,7 @@ import { getI18n } from "@/lib/locale";
 export const dynamic = "force-dynamic";
 
 export default async function SetupPage() {
-  if (hasUsers()) redirect("/login");
+  if (await hasUsers()) redirect("/login");
   const { t } = await getI18n();
 
   return (
@@ -23,12 +23,6 @@ export default async function SetupPage() {
         </Field>
         <Field label={t.email} hint={t.emailHint}>
           <input className="input" name="email" type="email" required dir="ltr" placeholder="name@gmail.com" />
-        </Field>
-        <Field label={t.username}>
-          <input className="input" name="username" autoComplete="username" required dir="auto" />
-        </Field>
-        <Field label={t.fallbackPassword} hint={`${t.fallbackHint} ${t.shortPassword}`}>
-          <input className="input" name="password" type="password" autoComplete="new-password" required minLength={8} />
         </Field>
       </ActionForm>
     </>

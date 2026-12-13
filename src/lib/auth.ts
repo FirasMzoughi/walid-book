@@ -3,7 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { db } from "./db";
+import { q } from "./db";
 import type { User } from "./types";
 
 const COOKIE = "session";
@@ -13,10 +13,13 @@ const sha256 = (value: string) => createHash("sha256").update(value).digest("hex
 
 export async function createSession(userId: number) {
   const token = randomBytes(32).toString("base64url");
-  db().prepare("DELETE FROM sessions WHERE expires_at < ?").run(Date.now());
-  db()
-    .prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)")
-    .run(sha256(token), userId, Date.now() + MAX_AGE * 1000);
+  await q.run("DELETE FROM sessions WHERE expires_at < ?", Date.now());
+  await q.run(
+    "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+    sha256(token),
+    userId,
+    Date.now() + MAX_AGE * 1000,
+  );
 
   const https = (await headers()).get("x-forwarded-proto")?.startsWith("https") ?? false;
   (await cookies()).set(COOKIE, token, {
@@ -31,30 +34,30 @@ export async function createSession(userId: number) {
 export async function destroySession() {
   const store = await cookies();
   const token = store.get(COOKIE)?.value;
-  if (token) db().prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
+  if (token) await q.run("DELETE FROM sessions WHERE token_hash = ?", sha256(token));
   store.delete(COOKIE);
 }
 
 export const getUser = cache(async (): Promise<User | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
-  const user = db()
-    .prepare(
-      `SELECT u.id, u.username, u.name, u.email, u.role FROM sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND s.expires_at > ?`,
-    )
-    .get(sha256(token), Date.now()) as User | undefined;
+  const user = await q.get<User>(
+    `SELECT u.id, u.username, u.name, u.email, u.role FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = ? AND s.expires_at > ?`,
+    sha256(token),
+    Date.now(),
+  );
   return user ?? null;
 });
 
-export function hasUsers(): boolean {
-  return db().prepare("SELECT 1 FROM users LIMIT 1").get() !== undefined;
+export async function hasUsers(): Promise<boolean> {
+  return (await q.get("SELECT 1 FROM users LIMIT 1")) !== undefined;
 }
 
 export async function requireUser(): Promise<User> {
   const user = await getUser();
-  if (!user) redirect(hasUsers() ? "/login" : "/setup");
+  if (!user) redirect((await hasUsers()) ? "/login" : "/setup");
   return user;
 }
 

@@ -14,17 +14,16 @@ import { coverVersion, getCatalog, getSection, listBooks, listSections } from "@
 import { getI18n } from "@/lib/locale";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
-  return { title: getSection(Number((await params).id))?.name };
+  return { title: (await getSection(Number((await params).id)))?.name };
 }
 
 export default async function ClassPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin();
   const { t, locale } = await getI18n();
-  const section = getSection(Number((await params).id));
+  const section = await getSection(Number((await params).id));
   if (!section) notFound();
-  const sections = listSections();
-  const books = listBooks().filter((book) => book.section_id === section.id);
-  const catalog = getCatalog(t);
+  const [sections, allBooks, catalog] = await Promise.all([listSections(), listBooks(), getCatalog(t)]);
+  const books = allBooks.filter((book) => book.section_id === section.id);
 
   return (
     <>
