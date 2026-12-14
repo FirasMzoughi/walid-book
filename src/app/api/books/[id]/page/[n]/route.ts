@@ -19,7 +19,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return new Response(null, { status: 404 });
   }
   // Not bought: the first pages only, whatever the browser asks for.
-  if (page > previewPages(pdf.pages) && (await accessTo(user, book)) === "preview") {
+  if (page > previewPages(book, pdf.pages) && (await accessTo(user, book)) === "preview") {
     return new Response(null, { status: 403 });
   }
 

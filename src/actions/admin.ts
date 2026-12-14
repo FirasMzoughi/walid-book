@@ -11,6 +11,7 @@ import { LOCALES, messages } from "@/lib/i18n";
 import { EDITABLE_KEYS, MAX_TEXT, textSetting } from "@/lib/texts";
 import { getSection } from "@/lib/library";
 import { countPages, rememberPdf, removeBookFiles, warmCache } from "@/lib/pdf";
+import { DEFAULT_PREVIEW, MAX_PREVIEW } from "@/lib/preview";
 import { BOOKS_BUCKET, putFile } from "@/lib/storage";
 import { toVersion } from "@/lib/versions";
 
@@ -25,8 +26,9 @@ const validTitle = (value: string) => value.length > 0 && value.length <= 120;
 const idOf = (form: FormData, name = "id") => intOf(form.get(name));
 
 /**
- * Subject, term, price and description, shared by the add and edit forms. A paid book needs a
- * real price: a missing one is refused, never read as free. A free book's price is null: not asked.
+ * Subject, term, price, preview and description, shared by the add and edit forms. A paid book
+ * needs a real price and a number of preview pages: a missing one is refused, never guessed.
+ * A free book is not asked for either: both are null.
  */
 async function readBookDetails(form: FormData) {
   const subject = text(form, "subject");
@@ -34,6 +36,8 @@ async function readBookDetails(form: FormData) {
   const free = form.get("access") === "free";
   const price = Math.round(Number(text(form, "price").replace(",", ".")) * 1000) / 1000;
   if (!free && !(price > 0 && price < 100000)) return { error: "priceRequired" } as const;
+  const preview = text(form, "preview");
+  if (!free && !(/^\d{1,4}$/.test(preview) && Number(preview) <= MAX_PREVIEW)) return { error: "previewRequired" } as const;
   const knownSubject = await q.get("SELECT 1 FROM subjects WHERE key = ?", subject);
   const knownTerm = await q.get("SELECT 1 FROM terms WHERE id = ?", term);
   return {
@@ -41,6 +45,7 @@ async function readBookDetails(form: FormData) {
     term: knownTerm ? term : 0,
     free,
     price: free ? null : price,
+    preview: free ? null : Number(preview),
     description: text(form, "description").slice(0, 2000),
   };
 }
@@ -111,8 +116,8 @@ export async function createBook(_: ActionState, form: FormData): Promise<Action
   const saved = await savePdf(form.get("pdf"));
   if ("error" in saved) return saved;
   const book = await q.get<{ id: number }>(
-    `INSERT INTO books (section_id, title, file, pages, subject, term, free, price, description)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    `INSERT INTO books (section_id, title, file, pages, subject, term, free, price, preview_pages, description)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     sectionId,
     title,
     saved.file,
@@ -121,6 +126,7 @@ export async function createBook(_: ActionState, form: FormData): Promise<Action
     details.term,
     details.free,
     details.price ?? 0,
+    details.preview ?? DEFAULT_PREVIEW,
     details.description,
   );
   return { ...done(), id: book?.id };
@@ -133,16 +139,17 @@ export async function updateBook(_: ActionState, form: FormData): Promise<Action
   if (!validTitle(title) || !(await getSection(sectionId))) return { error: "required" };
   const details = await readBookDetails(form);
   if ("error" in details) return details;
-  // A book made free keeps its last price, ready for the day it is sold again.
+  // A book made free keeps its last price and preview, ready for the day it is sold again.
   await q.run(
     `UPDATE books SET title = ?, section_id = ?, subject = ?, term = ?, free = ?, price = COALESCE(?, price),
-       description = ? WHERE id = ?`,
+       preview_pages = COALESCE(?, preview_pages), description = ? WHERE id = ?`,
     title,
     sectionId,
     details.subject,
     details.term,
     details.free,
     details.price,
+    details.preview,
     details.description,
     idOf(form),
   );

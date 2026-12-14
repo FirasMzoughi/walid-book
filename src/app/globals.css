@@ -1413,7 +1413,11 @@ body::after { top: auto; bottom: 0; right: -30px; }
 
 .two-versions { display: inline-flex; align-items: center; gap: 8px; color: var(--orange-deep); font-weight: 800; font-size: .9rem; }
 .has-phone { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: 8px; color: var(--orange-deep); font-weight: 700; }
-.has-phone .icon { width: 14px; height: 14px; }
+.has-phone .icon, .has-preview .icon { width: 14px; height: 14px; }
+.has-preview { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 8px; color: var(--accent); font-weight: 700; white-space: nowrap; }
+.field-row[hidden] { display: none; }
+.field-row { align-items: start; }
+.has-phone, .has-preview { vertical-align: bottom; }
 
 /* Admin: the book's PDF files */
 .file-slots { display: grid; gap: 18px; }
@@ -1477,6 +1481,38 @@ body:not(:has(.topbar))::before { top: 0; }
     white-space: normal; line-height: 1.25; font-size: 1.02rem; max-width: 15em; text-wrap: balance;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
+}
+/* Beside the tabs it wraps on every screen: on one line it would cover the first tab. */
+.topbar:has(.tabs) .brand-name {
+  white-space: normal; line-height: 1.25; max-width: 15em; text-wrap: balance;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+@media (min-width: 901px) {
+  .topbar:has(.tabs) .brand-name { font-size: 1.02rem; }
+  .tabs { flex: none; overflow: visible; }
+  /* The administrator has six tabs: their bar may grow past the page's 1280px. */
+  .topbar-inner:has(.tab:nth-child(5)) { max-width: 1500px; }
+}
+@media (max-width: 1400px) {
+  .topbar-inner:has(.tab:nth-child(5)) .lang { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .topbar-inner:has(.tab:nth-child(5)) .lang select { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; opacity: 0; }
+}
+/* Small laptops: the icon goes above its label, so all six tabs fit. */
+@media (min-width: 901px) and (max-width: 1290px) {
+  .topbar-inner { gap: 16px; }
+  .tabs:has(.tab:nth-child(5)) { gap: 2px; }
+  .tabs:has(.tab:nth-child(5)) .tab {
+    flex-direction: column; justify-content: center; gap: 3px; max-width: 92px; padding: 0 8px;
+    font-size: .76rem; line-height: 1.15; text-align: center; white-space: normal;
+  }
+  .tabs:has(.tab:nth-child(5)) .icon { width: 20px; height: 20px; }
+  .tabs:has(.tab:nth-child(5)) .tab-badge {
+    position: absolute; top: 3px; inset-inline-start: calc(50% + 4px); min-width: 18px; height: 18px; padding: 0 5px; font-size: .66rem;
+  }
+}
+@media (min-width: 901px) and (max-width: 1060px) {
+  .topbar:has(.tabs) .brand-name { font-size: .92rem; }
+  .tabs:not(:has(.tab:nth-child(5))) .icon { display: none; } /* a reader's four tabs: words only */
 }
 
 @media (max-width: 1100px) {

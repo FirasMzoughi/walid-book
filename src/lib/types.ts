@@ -28,6 +28,8 @@ export interface Book {
   free: boolean;
   /** In dinars; 0 = not decided yet. Kept, but not asked, while the book is free. */
   price: number;
+  /** How many pages can be read before buying, in each version. 0 = none (see preview.ts). */
+  preview_pages: number;
   description: string;
   created_at: string;
 }

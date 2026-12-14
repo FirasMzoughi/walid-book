@@ -14,6 +14,7 @@ import { requireAdmin } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import { coverVersion, getCatalog, getSection, listBooks, listSections } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
+import { previewPages } from "@/lib/preview";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   return { title: (await getSection(Number((await params).id)))?.name };
@@ -76,6 +77,12 @@ export default async function ClassPage({ params }: { params: Promise<{ id: stri
                       <span className="has-phone" title={t.twoVersions}>
                         <Icon.Smartphone />
                         {book.phone_pages} {t.pagesShort}
+                      </span>
+                    )}
+                    {!book.free && (
+                      <span className="has-preview" title={t.previewField}>
+                        <Icon.Eye />
+                        {previewPages(book, book.pages)} {t.pagesShort}
                       </span>
                     )}
                     <span className="show-sm-inline"> · {priceLabel(book, locale, t)}</span>

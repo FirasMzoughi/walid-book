@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readingKey } from "@/lib/format";
+import { firstPages } from "@/lib/preview";
 import { readPath, type Version } from "@/lib/versions";
 import { Icon } from "./icons";
 import { useUI } from "./UIProvider";
@@ -404,7 +405,7 @@ export function Reader({
                 <Icon.Lock />
               </span>
               <strong>{t.previewEnd}</strong>
-              <p>{t.previewEndText.replace("{n}", String(last)).replace("{total}", String(pages))}</p>
+              <p>{t.previewEndText.replace("{pages}", firstPages(last, t)).replace("{total}", String(pages))}</p>
               <Link href={`/books/${bookId}`} className="btn btn-primary btn-block">
                 <Icon.Bag />
                 {t.getBook}

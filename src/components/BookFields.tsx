@@ -11,7 +11,7 @@ export function BookFields({
 }: {
   t: Messages;
   catalog: Catalog;
-  defaults?: { subject: string; term: number; free: boolean; price: number; description: string };
+  defaults?: { subject: string; term: number; free: boolean; price: number; preview_pages: number; description: string };
 }) {
   return (
     <>
@@ -36,7 +36,7 @@ export function BookFields({
           </select>
         </Field>
       </div>
-      <PriceFields free={defaults?.free} price={defaults?.price} />
+      <PriceFields free={defaults?.free} price={defaults?.price} preview={defaults?.preview_pages} />
       <Field label={t.description} hint={t.descriptionHint}>
         <textarea
           className="input textarea"

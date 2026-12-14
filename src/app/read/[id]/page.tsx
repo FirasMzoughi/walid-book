@@ -31,8 +31,8 @@ export default async function ReadPage(props: Props) {
   }
   const version = book.phone_file ? toVersion(asked) : "web";
   const pages = versionFile(book, version)!.pages;
-  const limit = access === "preview" ? previewPages(pages) : undefined;
-  if (limit === 0) redirect(bookPage); // a single page: nothing to show before buying
+  const limit = access === "preview" ? previewPages(book, pages) : undefined;
+  if (limit === 0) redirect(bookPage); // nothing to show before buying
   return (
     <Reader
       key={version}

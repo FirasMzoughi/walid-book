@@ -25,6 +25,12 @@ function icon(paths: ReactNode, mirrored = false) {
 }
 
 export const Icon = {
+  Eye: icon(
+    <>
+      <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </>,
+  ),
   BookOpen: icon(
     <>
       <path d="M12 6.5C10.4 5 8 4.5 4 4.5v13.5c4 0 6.4.5 8 2 1.6-1.5 4-2 8-2V4.5c-4 0-6.4.5-8 2Z" />

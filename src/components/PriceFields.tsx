@@ -1,13 +1,21 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PREVIEW_PAGES } from "@/lib/preview";
+import { DEFAULT_PREVIEW, MAX_PREVIEW } from "@/lib/preview";
 import { Icon } from "./icons";
 import { Field } from "./ui";
 import { useUI } from "./UIProvider";
 
-/** Free for every reader, or paid: only a paid book asks for its price. */
-export function PriceFields({ free: startsFree = false, price }: { free?: boolean; price?: number }) {
+/** Free for every reader, or paid: only a paid book asks for its price and its preview. */
+export function PriceFields({
+  free: startsFree = false,
+  price,
+  preview = DEFAULT_PREVIEW,
+}: {
+  free?: boolean;
+  price?: number;
+  preview?: number;
+}) {
   const { t } = useUI();
   const [free, setFree] = useState(startsFree);
   const group = useRef<HTMLFieldSetElement>(null);
@@ -42,10 +50,10 @@ export function PriceFields({ free: startsFree = false, price }: { free?: boolea
           {option("paid", t.paid, <Icon.Coins />)}
           {option("free", t.free, <Icon.Sparkle />)}
         </div>
-        <span className="hint">{free ? t.freeHint : t.paidHint.replace("{n}", String(PREVIEW_PAGES))}</span>
+        <span className="hint">{free ? t.freeHint : t.paidHint}</span>
       </fieldset>
-      {/* Kept while the book is free, so going back to "paid" finds the old price again. */}
-      <div hidden={free}>
+      {/* Kept while the book is free, so going back to "paid" finds the old values again. */}
+      <div className="field-row" hidden={free}>
         <Field label={`${t.price} · ${t.lifetime}`} hint={t.priceHint}>
           <input
             className="input num"
@@ -58,6 +66,21 @@ export function PriceFields({ free: startsFree = false, price }: { free?: boolea
             required={!free}
             disabled={free}
             defaultValue={price || ""}
+          />
+        </Field>
+        <Field label={t.previewField} hint={t.previewHint}>
+          <input
+            className="input num"
+            name="preview"
+            type="number"
+            min={0}
+            max={MAX_PREVIEW}
+            step={1}
+            inputMode="numeric"
+            dir="ltr"
+            required={!free}
+            disabled={free}
+            defaultValue={preview}
           />
         </Field>
       </div>

@@ -11,7 +11,7 @@ import { requireUser } from "@/lib/auth";
 import { findSubject, findTerm, priceLabel } from "@/lib/catalog";
 import { coverVersion, getBook, getCatalog, getSection, getSettings, listBooks, ownershipFor } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
-import { previewPages } from "@/lib/preview";
+import { firstPages, previewPages } from "@/lib/preview";
 import { readPath } from "@/lib/versions";
 
 type Props = { params: Promise<{ id: string }> };
@@ -34,7 +34,7 @@ export default async function BookPage({ params }: Props) {
   ]);
   const status = ownership.get(book.id) ?? "none";
   const price = priceLabel(book, locale, t);
-  const tryPages = previewPages(book.pages);
+  const tryPages = previewPages(book, book.pages);
 
   const related: StoreBook[] = allBooks
     .filter((other) => other.section_id === book.section_id && other.id !== book.id)
@@ -167,7 +167,7 @@ export default async function BookPage({ params }: Props) {
               {tryPages > 0 && (
                 <Link href={readPath(book.id)} className="btn btn-secondary btn-block">
                   <Icon.BookOpen />
-                  {t.tryPages.replace("{n}", String(tryPages))}
+                  {t.tryPages.replace("{pages}", firstPages(tryPages, t))}
                 </Link>
               )}
 

@@ -2,7 +2,6 @@ import Link from "next/link";
 import { findSubject } from "@/lib/catalog";
 import { getCatalog, getSettings, listBooks, listSections } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
-import { PREVIEW_PAGES } from "@/lib/preview";
 import { Icon } from "./icons";
 import { ContactLinks } from "./LegalPage";
 import { PublicShell } from "./PublicShell";
@@ -39,7 +38,7 @@ export async function Landing() {
     { q: t.faq2q, a: t.faq2a },
     { q: t.faq3q, a: t.faq3a },
     { q: t.faq4q, a: t.faq4a },
-    { q: t.faq5q, a: t.faq5a.replace("{n}", String(PREVIEW_PAGES)) },
+    { q: t.faq5q, a: t.faq5a },
   ];
 
   return (

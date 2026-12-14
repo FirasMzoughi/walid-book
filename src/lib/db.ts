@@ -53,6 +53,8 @@ ALTER TABLE books ADD COLUMN IF NOT EXISTS phone_file text;
 ALTER TABLE books ADD COLUMN IF NOT EXISTS phone_pages integer;
 -- Free books are marked by the administrator. A price of 0 alone opens nothing.
 ALTER TABLE books ADD COLUMN IF NOT EXISTS free boolean NOT NULL DEFAULT false;
+-- How many pages of a paid book can be read before buying it.
+ALTER TABLE books ADD COLUMN IF NOT EXISTS preview_pages integer NOT NULL DEFAULT 10;
 
 CREATE TABLE IF NOT EXISTS permissions (
   user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
