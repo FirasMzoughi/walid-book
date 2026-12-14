@@ -1,5 +1,6 @@
 import type { Catalog } from "@/lib/catalog";
 import type { Messages } from "@/lib/i18n";
+import { PriceFields } from "./PriceFields";
 import { Field } from "./ui";
 
 /** Subject, term, price and description: the store fields of the add and edit forms. */
@@ -10,7 +11,7 @@ export function BookFields({
 }: {
   t: Messages;
   catalog: Catalog;
-  defaults?: { subject: string; term: number; price: number; description: string };
+  defaults?: { subject: string; term: number; free: boolean; price: number; description: string };
 }) {
   return (
     <>
@@ -35,18 +36,7 @@ export function BookFields({
           </select>
         </Field>
       </div>
-      <Field label={`${t.price} · ${t.lifetime}`} hint={t.priceHint}>
-        <input
-          className="input num"
-          name="price"
-          type="number"
-          min={0}
-          step="0.001"
-          inputMode="decimal"
-          dir="ltr"
-          defaultValue={defaults?.price ?? 0}
-        />
-      </Field>
+      <PriceFields free={defaults?.free} price={defaults?.price} />
       <Field label={t.description} hint={t.descriptionHint}>
         <textarea
           className="input textarea"

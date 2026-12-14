@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { NOW, q } from "@/lib/db";
 import { type ActionState, intOf, readName } from "@/lib/forms";
-import { getBook } from "@/lib/library";
+import { accessTo, getBook } from "@/lib/library";
 
 // Reader actions. Each one checks the signed-in account itself.
 
@@ -14,8 +14,8 @@ export async function requestBook(_: ActionState, form: FormData): Promise<Actio
   const book = await getBook(Number(form.get("bookId")));
   if (!book || user.role === "admin") return { error: "required" };
 
-  const owned = await q.get("SELECT 1 FROM permissions WHERE user_id = ? AND book_id = ?", user.id, book.id);
-  if (owned) return { ok: "alreadyOwned" };
+  // Theirs, or free for everyone: there is nothing to ask for.
+  if ((await accessTo(user, book)) !== "preview") return { ok: "alreadyOwned" };
 
   await q.run(
     `INSERT INTO requests (user_id, book_id, status, price) VALUES (?, ?, 'pending', ?)

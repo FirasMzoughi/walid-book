@@ -6,10 +6,13 @@ import { ActionForm } from "@/components/ActionForm";
 import { Icon } from "@/components/icons";
 import { ProductCard, type StoreBook } from "@/components/StoreView";
 import { BookTags, Cover, Crumbs, StatusBadge } from "@/components/ui";
+import { VersionLinks } from "@/components/VersionChoice";
 import { requireUser } from "@/lib/auth";
-import { findSubject, findTerm, formatPrice } from "@/lib/catalog";
+import { findSubject, findTerm, priceLabel } from "@/lib/catalog";
 import { coverVersion, getBook, getCatalog, getSection, getSettings, listBooks, ownershipFor } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
+import { previewPages } from "@/lib/preview";
+import { readPath } from "@/lib/versions";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -30,7 +33,8 @@ export default async function BookPage({ params }: Props) {
     listBooks(),
   ]);
   const status = ownership.get(book.id) ?? "none";
-  const price = formatPrice(book.price, locale, t.free);
+  const price = priceLabel(book, locale, t);
+  const tryPages = previewPages(book.pages);
 
   const related: StoreBook[] = allBooks
     .filter((other) => other.section_id === book.section_id && other.id !== book.id)
@@ -42,7 +46,7 @@ export default async function BookPage({ params }: Props) {
       subject: other.subject,
       term: other.term,
       pages: other.pages,
-      price: formatPrice(other.price, locale, t.free),
+      price: priceLabel(other, locale, t),
       version: coverVersion(other),
       status: ownership.get(other.id) ?? "none",
     }));
@@ -54,10 +58,11 @@ export default async function BookPage({ params }: Props) {
     { label: t.pages, value: String(book.pages) },
   ];
   const perks = [
-    { icon: <Icon.Infinity />, text: t.perk1 },
+    // "For life" is for what was bought: the administrator may put a price on a free book later.
+    ...(status === "free" ? [] : [{ icon: <Icon.Infinity />, text: t.perk1 }]),
     { icon: <Icon.Devices />, text: t.perk2 },
     { icon: <Icon.Shield />, text: t.perk3 },
-    { icon: <Icon.Sparkle />, text: t.perk4 },
+    { icon: <Icon.Sparkle />, text: status === "free" ? t.perkFree : t.perk4 },
   ];
 
   return (
@@ -77,6 +82,12 @@ export default async function BookPage({ params }: Props) {
               {section.name} · <span className="num">{book.pages}</span> {t.pagesCount}
             </p>
           )}
+          {book.phone_file && (
+            <p className="two-versions">
+              <Icon.Devices />
+              {t.twoVersions}
+            </p>
+          )}
           {book.description && (
             <p className="detail-desc" dir="auto">
               {book.description}
@@ -94,13 +105,26 @@ export default async function BookPage({ params }: Props) {
         </div>
 
         <aside className="buy-box">
-          {status === "owned" ? (
+          {status === "owned" || status === "free" ? (
             <>
-              <StatusBadge status="owned" t={t} />
-              <Link href={`/read/${book.id}`} className="btn btn-primary btn-block">
-                <Icon.BookOpen />
-                {t.readNow}
-              </Link>
+              {status === "owned" ? (
+                <StatusBadge status="owned" t={t} />
+              ) : (
+                <>
+                  <div className="buy-price is-free">
+                    <strong>{price}</strong>
+                  </div>
+                  <p className="buy-sub">{t.freeForAll}</p>
+                </>
+              )}
+              {book.phone_file ? (
+                <VersionLinks book={book} t={t} />
+              ) : (
+                <Link href={readPath(book.id)} className="btn btn-primary btn-block">
+                  <Icon.BookOpen />
+                  {t.readNow}
+                </Link>
+              )}
             </>
           ) : (
             <>
@@ -139,6 +163,12 @@ export default async function BookPage({ params }: Props) {
                 >
                   <input type="hidden" name="bookId" value={book.id} />
                 </ActionForm>
+              )}
+              {tryPages > 0 && (
+                <Link href={readPath(book.id)} className="btn btn-secondary btn-block">
+                  <Icon.BookOpen />
+                  {t.tryPages.replace("{n}", String(tryPages))}
+                </Link>
               )}
 
               <div className="pay-info">

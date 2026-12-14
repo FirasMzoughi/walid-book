@@ -3,7 +3,7 @@ import { type Catalog, type SubjectRow, subjectLabel, type TermRow, termLabel, t
 import { q } from "./db";
 import { intOf } from "./forms";
 import type { Messages } from "./i18n";
-import type { Book, Ownership, RequestStatus, Section, User } from "./types";
+import type { Access, Book, Ownership, RequestStatus, Section, User } from "./types";
 
 export function listSections(): Promise<Section[]> {
   return q.all<Section>("SELECT id, name FROM sections ORDER BY name");
@@ -53,7 +53,7 @@ export async function countReaders(): Promise<number> {
   return (await q.get<{ n: number }>("SELECT COUNT(*)::int AS n FROM users WHERE role = 'user'"))!.n;
 }
 
-/** The single access rule: admins read everything, readers only what was granted to them. */
+/** The reader's own books: what was granted to them. Free books stay in the store, open to all. */
 export function listBooksFor(user: User): Promise<Book[]> {
   if (user.role === "admin") return listBooks();
   return q.all<Book>(
@@ -63,14 +63,17 @@ export function listBooksFor(user: User): Promise<Book[]> {
   );
 }
 
-export async function getBookFor(user: User, bookId: number): Promise<Book | undefined> {
-  const book = await getBook(bookId);
-  if (!book || user.role === "admin") return book;
-  const allowed = await q.get("SELECT 1 FROM permissions WHERE user_id = ? AND book_id = ?", user.id, book.id);
-  return allowed ? book : undefined;
+/**
+ * The single access rule. Administrators read everything, readers what was granted to them and
+ * what is free. Of any other book they may open only the first pages (see preview.ts).
+ */
+export async function accessTo(user: User, book: Book): Promise<Access> {
+  if (user.role === "admin") return "owned";
+  const granted = await q.get("SELECT 1 FROM permissions WHERE user_id = ? AND book_id = ?", user.id, book.id);
+  return granted ? "owned" : book.free ? "free" : "preview";
 }
 
-/** Each book's state for this reader. A granted permission always wins over a request. */
+/** Each book's state for this reader: granted wins over free, and free over a request. */
 export async function ownershipFor(user: User): Promise<Map<number, Ownership>> {
   const result = new Map<number, Ownership>();
   if (user.role === "admin") {
@@ -83,6 +86,7 @@ export async function ownershipFor(user: User): Promise<Map<number, Ownership>> 
   );
   // An approved request whose access was later removed by the admin can be asked again.
   for (const row of requests) if (row.status !== "approved") result.set(row.book_id, row.status);
+  for (const row of await q.all<{ id: number }>("SELECT id FROM books WHERE free")) result.set(row.id, "free");
   const granted = await q.all<{ book_id: number }>("SELECT book_id FROM permissions WHERE user_id = ?", user.id);
   for (const row of granted) result.set(row.book_id, "owned");
   return result;

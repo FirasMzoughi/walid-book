@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fold, readingKey } from "@/lib/format";
+import type { Version } from "@/lib/versions";
 import { Icon } from "./icons";
 import { Cover } from "./ui";
 import { useUI } from "./UIProvider";
 
-type ShelfBook = { id: number; title: string; pages: number; version: string };
+type ShelfBook = { id: number; title: string; pages: number; phonePages: number | null; version: string };
+type Progress = { page: number; pages: number };
 type Shelf = { id: number; name: string; books: ShelfBook[] };
 
 export function LibraryView({
@@ -21,16 +23,23 @@ export function LibraryView({
 }) {
   const { t } = useUI();
   const [query, setQuery] = useState("");
-  const [lastPage, setLastPage] = useState<Record<number, number>>({});
+  const [progress, setProgress] = useState<Record<number, Progress>>({});
 
   // Reading progress lives in this browser only (see Reader).
   useEffect(() => {
-    const found: Record<number, number> = {};
+    const found: Record<number, Progress> = {};
+    const read = (bookId: number, version: Version, pages: number) => {
+      const page = Number(localStorage.getItem(readingKey(userId, bookId, version)));
+      return page > 1 ? { page: Math.min(page, pages), pages } : null;
+    };
     for (const book of shelves.flatMap((shelf) => shelf.books)) {
-      const page = Number(localStorage.getItem(readingKey(userId, book.id)));
-      if (page > 1) found[book.id] = Math.min(page, book.pages);
+      // With two versions, show the one this reader is further into.
+      const web = read(book.id, "web", book.pages);
+      const phone = book.phonePages ? read(book.id, "phone", book.phonePages) : null;
+      const best = !web || (phone && phone.page / phone.pages > web.page / web.pages) ? phone : web;
+      if (best) found[book.id] = best;
     }
-    setLastPage(found);
+    setProgress(found);
   }, [userId, shelves]);
 
   const needle = fold(query.trim());
@@ -79,7 +88,7 @@ export function LibraryView({
           </div>
           <div className="books">
             {shelf.books.map((book) => {
-              const page = lastPage[book.id];
+              const read = progress[book.id];
               return (
                 <Link key={book.id} href={`/read/${book.id}`} className="book">
                   <Cover id={book.id} version={book.version} />
@@ -87,13 +96,13 @@ export function LibraryView({
                     <span className="book-title">
                       <bdi>{book.title}</bdi>
                     </span>
-                    {page ? (
+                    {read ? (
                       <>
                         <div className="book-progress">
-                          <span style={{ width: `${(page / book.pages) * 100}%` }} />
+                          <span style={{ width: `${(read.page / read.pages) * 100}%` }} />
                         </div>
                         <span className="book-meta">
-                          {t.page} {page} {t.of} {book.pages}
+                          {t.page} {read.page} {t.of} {read.pages}
                         </span>
                       </>
                     ) : (

@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readingKey } from "@/lib/format";
+import { readPath, type Version } from "@/lib/versions";
 import { Icon } from "./icons";
 import { useUI } from "./UIProvider";
 
 type View = { scale: number; x: number; y: number };
 
-const PAD = 20; // space around the page when it is fitted
+const padOf = (area: HTMLElement) => (area.clientWidth < 600 ? 8 : 20); // space around the fitted page
 const DOCK = 76; // room kept free under the page for the floating toolbar
 const ZOOM_RANGE = [1, 5] as const; // relative to "fit page": never smaller than the screen allows
+const DOUBLE_TAP_MS = 320;
 const WHEEL_TURN_MS = 450; // at fit size, one wheel flick turns one page
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -23,17 +25,29 @@ export function Reader({
   bookId,
   title,
   pages,
+  limit,
+  version,
+  other,
   back,
 }: {
   userId: number;
   bookId: number;
   title: string;
   pages: number;
+  /** Not bought yet: the last page this reader may open. The server refuses the others. */
+  limit?: number;
+  /** Which of the book's PDFs this is. */
+  version: Version;
+  /** The book's other PDF, if it has two: the top bar can switch to it. */
+  other?: Version;
   /** Where the back arrow leads: the reader's books, or the admin's class page. */
   back: string;
 }) {
   const { t, locale } = useUI();
   const rtl = locale === "ar";
+  const last = limit ?? pages;
+  // One step after the last free page stands the card that says how to get the rest.
+  const end = last < pages ? last + 1 : pages;
 
   const [page, setPage] = useState<number | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -43,6 +57,8 @@ export function Reader({
   const [attempt, setAttempt] = useState(0);
   const [immersive, setImmersive] = useState(false);
 
+  const locked = page !== null && page > last;
+
   const root = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -50,18 +66,19 @@ export function Reader({
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const cache = useRef(new Map<number, Promise<Blob>>());
   const lastWheelTurn = useRef(0);
+  const lastTap = useRef({ time: 0, x: 0, y: 0 });
 
   // Open where this reader stopped last time, then keep remembering.
   useEffect(() => {
-    const saved = Number(localStorage.getItem(readingKey(userId, bookId)));
-    setPage(Number.isInteger(saved) && saved > 0 ? clamp(saved, 1, pages) : 1);
-  }, [userId, bookId, pages]);
+    const saved = Number(localStorage.getItem(readingKey(userId, bookId, version)));
+    setPage(Number.isInteger(saved) && saved > 0 ? clamp(saved, 1, last) : 1);
+  }, [userId, bookId, version, last]);
 
   useEffect(() => {
-    if (page) localStorage.setItem(readingKey(userId, bookId), String(page));
-  }, [userId, bookId, page]);
+    if (page) localStorage.setItem(readingKey(userId, bookId, version), String(Math.min(page, last)));
+  }, [userId, bookId, version, page, last]);
 
-  const goTo = useCallback((target: number) => setPage(clamp(Math.round(target) || 1, 1, pages)), [pages]);
+  const goTo = useCallback((target: number) => setPage(clamp(Math.round(target) || 1, 1, end)), [end]);
 
   /**
    * Keeps the page on screen. Along each axis, a page smaller than the reading area stays
@@ -71,8 +88,9 @@ export function Reader({
     const area = stage.current;
     const sheet = canvas.current;
     if (!area || !sheet?.width) return view;
+    const pad = padOf(area);
     const axis = (position: number, size: number, room: number) =>
-      size <= room - 2 * PAD ? (room - size) / 2 : clamp(position, room - size - PAD, PAD);
+      size <= room - 2 * pad ? (room - size) / 2 : clamp(position, room - size - pad, pad);
     return {
       scale: view.scale,
       x: axis(view.x, sheet.width * view.scale, area.clientWidth),
@@ -84,13 +102,14 @@ export function Reader({
     const area = stage.current;
     const sheet = canvas.current;
     if (!area || !sheet?.width) return;
-    const room = { w: area.clientWidth - 2 * PAD, h: area.clientHeight - 2 * PAD - DOCK };
+    const pad = padOf(area);
+    const room = { w: area.clientWidth - 2 * pad, h: area.clientHeight - 2 * pad - DOCK };
     const scale = Math.min(room.w / sheet.width, room.h / sheet.height);
     setFitScale(scale);
     setView({
       scale,
       x: (area.clientWidth - sheet.width * scale) / 2,
-      y: PAD + (room.h - sheet.height * scale) / 2,
+      y: pad + (room.h - sheet.height * scale) / 2,
     });
   }, []);
 
@@ -98,7 +117,7 @@ export function Reader({
   const zoomAt = useCallback(
     (factor: number, px?: number, py?: number) => {
       const area = stage.current;
-      if (!area) return;
+      if (!area || locked) return;
       const cx = px ?? area.clientWidth / 2;
       const cy = py ?? area.clientHeight / 2;
       setView((current) => {
@@ -107,7 +126,7 @@ export function Reader({
         return constrain({ scale, x: cx - (cx - current.x) * ratio, y: cy - (cy - current.y) * ratio });
       });
     },
-    [fitScale, constrain],
+    [fitScale, constrain, locked],
   );
 
   const pan = useCallback(
@@ -119,7 +138,7 @@ export function Reader({
     (n: number) => {
       let request = cache.current.get(n);
       if (!request) {
-        request = fetch(`/api/books/${bookId}/page/${n}`, { headers: { "x-reader": "1" }, cache: "no-store" }).then(
+        request = fetch(`/api/books/${bookId}/page/${n}?v=${version}`, { headers: { "x-reader": "1" }, cache: "no-store" }).then(
           (response) => {
             if (!response.ok) throw new Error(`page ${n}: ${response.status}`);
             return response.blob();
@@ -130,11 +149,17 @@ export function Reader({
       }
       return request;
     },
-    [bookId],
+    [bookId, version],
   );
 
   useEffect(() => {
     if (page === null) return;
+    if (page > last) {
+      // Nothing to load: the card covers the last page, put back to its full view.
+      fit();
+      setStatus("ready");
+      return;
+    }
     let cancelled = false;
     setStatus("loading");
     load(page)
@@ -153,13 +178,13 @@ export function Reader({
       .catch(() => !cancelled && setStatus("error"));
 
     // Fetch the neighbours ahead of time; forget pages that are far away.
-    for (const n of [page + 1, page - 1]) if (n >= 1 && n <= pages) load(n).catch(() => {});
+    for (const n of [page + 1, page - 1]) if (n >= 1 && n <= last) load(n).catch(() => {});
     for (const n of cache.current.keys()) if (Math.abs(n - page) > 2) cache.current.delete(n);
 
     return () => {
       cancelled = true;
     };
-  }, [page, attempt, pages, load, fit]);
+  }, [page, attempt, last, load, fit]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -205,12 +230,12 @@ export function Reader({
         pan(-event.deltaX, -event.deltaY);
       } else if (Math.abs(event.deltaY) > 20 && event.timeStamp - lastWheelTurn.current > WHEEL_TURN_MS) {
         lastWheelTurn.current = event.timeStamp;
-        setPage((current) => current && clamp(current + Math.sign(event.deltaY), 1, pages));
+        setPage((current) => current && clamp(current + Math.sign(event.deltaY), 1, end));
       }
     };
     area.addEventListener("wheel", onWheel, { passive: false });
     return () => area.removeEventListener("wheel", onWheel);
-  }, [zoomAt, pan, zoomedIn, pages]);
+  }, [zoomAt, pan, zoomedIn, end]);
 
   function onPointerDown(event: React.PointerEvent) {
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -236,10 +261,27 @@ export function Reader({
     }
   }
 
+  /** Two quick taps (or clicks) at one place. Not "dblclick": touch browsers do not all send it. */
+  function isDoubleTap(event: React.PointerEvent, start: { x: number; y: number }) {
+    const { clientX: x, clientY: y, timeStamp: time } = event;
+    if (Math.hypot(x - start.x, y - start.y) > 10) return false;
+    const last = lastTap.current;
+    const double = time - last.time < DOUBLE_TAP_MS && Math.hypot(x - last.x, y - last.y) < 30;
+    lastTap.current = double ? { time: 0, x: 0, y: 0 } : { time, x, y };
+    return double;
+  }
+
   function onPointerUp(event: React.PointerEvent) {
     pointers.current.delete(event.pointerId);
     const start = swipe.current;
     swipe.current = null;
+    if (start && event.type === "pointerup" && isDoubleTap(event, start)) {
+      // Closer at that point, or back to the whole page.
+      const box = event.currentTarget.getBoundingClientRect();
+      if (zoomedIn) fit();
+      else zoomAt(2, event.clientX - box.left, event.clientY - box.top);
+      return;
+    }
     // At fit size the page doesn't move; a horizontal swipe or drag turns it, in the reading direction.
     if (!start || page === null || zoomedIn) return;
     const dx = event.clientX - start.x;
@@ -294,15 +336,28 @@ export function Reader({
         <div className="reader-title">
           <strong dir="auto">{title}</strong>
           <small>
-            {t.page} {page ?? "–"} {t.of} {pages}
+            {t.page} {page === null ? "–" : Math.min(page, last)} {t.of} {pages}
+            {limit !== undefined && <span className="reader-preview"> · {t.preview}</span>}
           </small>
         </div>
+        {other && (
+          <Link
+            href={readPath(bookId, other)}
+            replace
+            className="reader-switch"
+            title={other === "phone" ? t.phoneVersion : t.webVersion}
+            aria-label={other === "phone" ? t.phoneVersion : t.webVersion}
+          >
+            {other === "phone" ? <Icon.Smartphone /> : <Icon.Monitor />}
+            <span>{other === "phone" ? t.phoneVersion : t.webVersion}</span>
+          </Link>
+        )}
         <span className="reader-lock" title={t.protectedHint}>
           <Icon.Lock />
           <span>{t.protectedNote}</span>
         </span>
         {tool(t.fullscreen, <Icon.Expand />, toggleFullscreen)}
-        <div className="reader-progress" style={{ width: `${((page ?? 0) / pages) * 100}%` }} />
+        <div className="reader-progress" style={{ width: `${(Math.min(page ?? 0, last) / pages) * 100}%` }} />
       </header>
 
       <div className="reader-body">
@@ -322,11 +377,11 @@ export function Reader({
           className="stage"
           dir="ltr"
           data-busy={painted && status === "loading"}
+          data-locked={locked}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          onDoubleClick={fit}
         >
           <canvas
             ref={canvas}
@@ -342,7 +397,22 @@ export function Reader({
             <span className="spinner large" />
           </div>
         )}
-        {status === "error" && (
+        {locked && (
+          <div className="stage-status" role="status">
+            <div className="lock-card">
+              <span className="lock-icon">
+                <Icon.Lock />
+              </span>
+              <strong>{t.previewEnd}</strong>
+              <p>{t.previewEndText.replace("{n}", String(last)).replace("{total}", String(pages))}</p>
+              <Link href={`/books/${bookId}`} className="btn btn-primary btn-block">
+                <Icon.Bag />
+                {t.getBook}
+              </Link>
+            </div>
+          </div>
+        )}
+        {status === "error" && !locked && (
           <div className="stage-status">
             <p>{t.pageError}</p>
             <button
@@ -366,7 +436,7 @@ export function Reader({
               type="number"
               inputMode="numeric"
               min={1}
-              max={pages}
+              max={end}
               defaultValue={page ?? ""}
               aria-label={t.page}
               onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
@@ -374,11 +444,11 @@ export function Reader({
             />
             <span>/ {pages}</span>
           </label>
-          {tool(t.next, <Icon.ChevronEnd />, () => page && goTo(page + 1), !page || page >= pages)}
+          {tool(t.next, <Icon.ChevronEnd />, () => page && goTo(page + 1), !page || page >= end)}
           <span className="dock-sep" />
           {tool(t.zoomOut, <Icon.ZoomOut />, () => zoomAt(1 / 1.25), !zoomedIn)}
           <span className="dock-zoom">{Math.round((view.scale / fitScale) * 100)}%</span>
-          {tool(t.zoomIn, <Icon.ZoomIn />, () => zoomAt(1.25), view.scale >= fitScale * ZOOM_RANGE[1] * 0.999)}
+          {tool(t.zoomIn, <Icon.ZoomIn />, () => zoomAt(1.25), locked || view.scale >= fitScale * ZOOM_RANGE[1] * 0.999)}
           {tool(t.fit, <Icon.Fit />, fit, !zoomedIn)}
         </div>
       </div>

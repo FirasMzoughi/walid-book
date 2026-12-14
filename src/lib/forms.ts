@@ -1,6 +1,7 @@
 import type { MessageKey } from "./i18n";
 
-export type ActionState = { error?: MessageKey; ok?: MessageKey };
+/** `id` is the row just created, for forms that go on working with it. */
+export type ActionState = { error?: MessageKey; ok?: MessageKey; id?: number };
 
 export const text = (form: FormData, name: string) => String(form.get(name) ?? "").trim();
 

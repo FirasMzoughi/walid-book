@@ -18,7 +18,7 @@ export async function PublicShell({ children }: { children: React.ReactNode }) {
             <Preferences />
             <Link href={user ? "/" : "/login"} className="btn btn-primary public-login">
               {user ? <Icon.Bag /> : <Icon.Users />}
-              {user ? t.browseStore : t.login}
+              <span>{user ? t.browseStore : t.login}</span>
             </Link>
           </div>
         </div>

@@ -214,6 +214,18 @@ export const Icon = {
       <path d="M3.5 11.5V16c0 1.4 2.5 2.5 5.5 2.5" opacity=".5" />
     </>,
   ),
+  Smartphone: icon(
+    <>
+      <rect x="7" y="2.5" width="10" height="19" rx="2.2" />
+      <path d="M10.8 18.5h2.4" />
+    </>,
+  ),
+  Monitor: icon(
+    <>
+      <rect x="2.5" y="4" width="19" height="12.5" rx="1.8" />
+      <path d="M8.5 20.5h7M12 16.5v4" />
+    </>,
+  ),
   Phone: icon(
     <path d="M6.6 3.5h2.6l1.4 4.2-2 1.5a11 11 0 0 0 6.2 6.2l1.5-2 4.2 1.4v2.6a2 2 0 0 1-2.1 2A16.5 16.5 0 0 1 4.6 5.6a2 2 0 0 1 2-2.1Z" />,
   ),

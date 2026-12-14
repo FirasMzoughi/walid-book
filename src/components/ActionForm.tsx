@@ -8,7 +8,7 @@ import { useUI } from "./UIProvider";
 type Action = (state: ActionState, form: FormData) => Promise<ActionState>;
 
 /** Next's redirect() travels as a thrown error that must be let through. */
-const isNavigation = (error: unknown) =>
+export const isNavigation = (error: unknown) =>
   typeof error === "object" && error !== null && String((error as { digest?: unknown }).digest).startsWith("NEXT_");
 
 /**

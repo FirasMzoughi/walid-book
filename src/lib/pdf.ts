@@ -92,7 +92,8 @@ async function cachedPage(file: string, pageNumber: number, width: number): Prom
 }
 
 /** False once the book was deleted or its PDF replaced. */
-const stillInUse = async (file: string) => (await q.get("SELECT 1 FROM books WHERE file = ?", file)) !== undefined;
+const stillInUse = async (file: string) =>
+  (await q.get("SELECT 1 FROM books WHERE file = ? OR phone_file = ?", file, file)) !== undefined;
 
 export function coverImage(file: string) {
   return cachedPage(file, 1, COVER_WIDTH);

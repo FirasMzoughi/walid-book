@@ -90,7 +90,7 @@ export default async function SettingsPage() {
           <div className="panel-body">
             <div className="buy-box mini">
               <div className="buy-price">
-                <strong className="num">{formatPrice(12, locale, t.free)}</strong>
+                <strong className="num">{formatPrice(12, locale, t.noPrice)}</strong>
                 <span className="lifetime-badge">
                   <Icon.Infinity />
                   {t.lifetime}

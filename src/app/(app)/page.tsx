@@ -5,7 +5,7 @@ import { Landing } from "@/components/Landing";
 import { type StoreBook, StoreView } from "@/components/StoreView";
 import { Empty } from "@/components/ui";
 import { getUser, hasUsers, requireUser } from "@/lib/auth";
-import { formatPrice } from "@/lib/catalog";
+import { priceLabel } from "@/lib/catalog";
 import { coverVersion, getCatalog, listBooks, listSections, ownershipFor } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
 
@@ -33,7 +33,7 @@ export default async function StorePage({ searchParams }: { searchParams: Promis
     subject: book.subject,
     term: book.term,
     pages: book.pages,
-    price: formatPrice(book.price, locale, t.free),
+    price: priceLabel(book, locale, t),
     version: coverVersion(book),
     status: ownership.get(book.id) ?? "none",
   }));

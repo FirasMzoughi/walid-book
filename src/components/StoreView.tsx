@@ -184,9 +184,11 @@ export function StoreView({
 export function ProductCard({ book, catalog }: { book: StoreBook; catalog: Catalog }) {
   const { t } = useUI();
   const owned = book.status === "owned";
+  const free = book.status === "free";
+  const readable = owned || free;
   const tone = findSubject(catalog, book.subject, t).tone;
   return (
-    <Link href={owned ? `/read/${book.id}` : `/books/${book.id}`} className={`product tone-${tone}`}>
+    <Link href={readable ? `/read/${book.id}` : `/books/${book.id}`} className={`product tone-${tone}`}>
       <div className="product-art">
         <Cover id={book.id} version={book.version} />
         {owned && (
@@ -201,19 +203,21 @@ export function ProductCard({ book, catalog }: { book: StoreBook; catalog: Catal
           <bdi>{book.title}</bdi>
         </span>
         <div className="product-foot">
-          {book.status === "none" ? (
-            <span className="price">
+          {free || book.status === "none" ? (
+            <span className={free ? "price is-free" : "price"}>
               <strong className="num">{book.price}</strong>
-              <small>
-                <Icon.Infinity />
-                {t.lifetime}
-              </small>
+              {!free && (
+                <small>
+                  <Icon.Infinity />
+                  {t.lifetime}
+                </small>
+              )}
             </span>
           ) : (
             <StatusBadge status={book.status} t={t} />
           )}
           <span className="product-cta">
-            {owned ? t.readNow : t.viewDetails}
+            {readable ? t.readNow : t.viewDetails}
             <Icon.ChevronEnd />
           </span>
         </div>

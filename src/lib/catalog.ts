@@ -1,4 +1,5 @@
 import type { Locale, Messages, MessageKey } from "./i18n";
+import type { Book } from "./types";
 
 /**
  * Subjects and terms are written by the administrator (tables `subjects` and `terms`).
@@ -42,9 +43,13 @@ export function findTerm(catalog: Catalog, id: number, t: Messages): string {
   return catalog.terms.find((term) => term.id === id)?.name ?? t.termAll;
 }
 
-/** Tunisian dinars: whole amounts stay whole, otherwise three decimals (12.500). */
-export function formatPrice(price: number, locale: Locale, free: string): string {
-  if (!price) return free;
+/** Tunisian dinars: whole amounts stay whole, otherwise three decimals (12.500). `zero` replaces 0. */
+export function formatPrice(price: number, locale: Locale, zero: string): string {
+  if (!price) return zero;
   const amount = Number.isInteger(price) ? String(price) : price.toFixed(3);
   return locale === "ar" ? `${amount} د.ت` : `${amount} DT`;
 }
+
+/** What a book costs: "Free" only when the administrator said so, never because the price is missing. */
+export const priceLabel = (book: Pick<Book, "free" | "price">, locale: Locale, t: Messages) =>
+  book.free ? t.free : formatPrice(book.price, locale, t.noPrice);

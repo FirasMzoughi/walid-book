@@ -1217,6 +1217,9 @@ body:has(.auth)::before, body:has(.auth)::after { display: none; }
    teal title capsule with a dashed inner line, pale-yellow subtitle capsule,
    corner blobs that frame the page instead of hiding under the top bar.
    ========================================================================= */
+/* On <html> too: alone on <body> it is handed to the window, and in Arabic the corner blob
+   then makes every page 40px wider than a phone's screen. */
+html { overflow-x: clip; }
 body { position: relative; overflow-x: clip; }
 /* Blobs scroll with the page and start just below the top bar. */
 body::before, body::after { position: absolute; width: 300px; height: 300px; background-size: contain; }
@@ -1368,4 +1371,254 @@ body::after { top: auto; bottom: 0; right: -30px; }
 @media (max-width: 640px) {
   .public-login { padding-inline: 12px; }
   .site-footer { justify-content: center; text-align: center; }
+}
+
+/* =========================================================================
+   Two versions of a book: one PDF for computers, one for phones.
+   ========================================================================= */
+.versions { display: grid; gap: 14px; }
+.version {
+  --tone: var(--accent); position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px;
+  padding: 16px; border-radius: 20px; text-align: start; background: var(--surface);
+  border: 2px dashed color-mix(in srgb, var(--tone) 60%, transparent); box-shadow: 0 5px 0 -1px color-mix(in srgb, var(--tone) 30%, transparent);
+  transition: border-color .2s, transform .2s var(--ease);
+}
+.version-phone { --tone: var(--orange); }
+.version:hover { border-style: solid; border-color: var(--tone); transform: translateY(-2px); }
+.version-icon {
+  display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: var(--tone); color: #fff;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--tone) 70%, #000);
+}
+.version-icon .icon { width: 26px; height: 26px; }
+.version-text { display: grid; line-height: 1.45; min-width: 0; }
+.version-text strong { font-weight: 900; font-size: 1.05rem; }
+.version-text small { color: var(--muted); font-weight: 600; font-size: .82rem; }
+/* The version that suits this screen wears a yellow label: phone below 760px, computer above. */
+.version-best {
+  display: none; position: absolute; top: -13px; inset-inline-end: 16px; height: 24px; align-items: center; padding: 0 12px; border-radius: 99px;
+  background: var(--yellow); color: #3a2a00; font-size: .74rem; font-weight: 800; box-shadow: 0 2px 0 var(--yellow-deep);
+}
+@media (min-width: 761px) { .version-web .version-best { display: inline-flex; } }
+@media (max-width: 760px) { .version-phone .version-best { display: inline-flex; } }
+.buy-box .versions { margin-top: 10px; }
+
+.choice { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; gap: 12px; padding: 20px; }
+.choice-back { justify-self: start; }
+.choice-card { width: min(640px, 100%); margin: auto; display: grid; justify-items: center; text-align: center; }
+.choice-cover { width: clamp(104px, 22vh, 170px); margin-bottom: 20px; }
+.choice-card h1 { font-size: clamp(1.35rem, 1.1rem + 1.4vw, 2rem); overflow-wrap: anywhere; }
+.choice-card .lede { font-weight: 700; margin-bottom: 30px; }
+.choice-card .versions { width: 100%; }
+@media (min-width: 620px) { .choice-card .versions { grid-template-columns: 1fr 1fr; } }
+
+.two-versions { display: inline-flex; align-items: center; gap: 8px; color: var(--orange-deep); font-weight: 800; font-size: .9rem; }
+.has-phone { display: inline-flex; align-items: center; gap: 2px; margin-inline-start: 8px; color: var(--orange-deep); font-weight: 700; }
+.has-phone .icon { width: 14px; height: 14px; }
+
+/* Admin: the book's PDF files */
+.file-slots { display: grid; gap: 18px; }
+.file-slot { padding: 16px; border: 2px dashed var(--line-strong); border-radius: 18px; }
+.file-slot-head { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.file-slot-head > .icon { color: var(--accent); width: 22px; height: 22px; }
+.file-slot-head .icon-btn { margin-inline-start: auto; }
+.file-slot .hint { margin: 2px 0 12px; }
+.file-slot .drop { padding: 16px; }
+
+.reader-switch {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; height: 36px; padding: 0 14px; border-radius: 99px;
+  background: var(--yellow); color: #3a2a00; font-weight: 800; font-size: .82rem; box-shadow: 0 2px 0 var(--yellow-deep);
+}
+
+/* Free or paid: the admin's choice, then how each side of it looks in the store. */
+.access { border: 0; padding: 0; margin: 0; min-width: 0; }
+.access legend { padding: 0; margin-bottom: 6px; }
+.access .hint { display: block; margin-top: 6px; }
+.access-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.access-option {
+  position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 12px;
+  border: 2px dashed var(--line-strong); border-radius: 14px; color: var(--muted); font-weight: 800; cursor: pointer;
+}
+.access-option .icon { width: 20px; height: 20px; }
+.access-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.access-option:has(:checked) { border: 2px solid var(--orange); background: var(--orange-soft); color: var(--orange-deep); }
+.access-option:has([value="free"]:checked) { border-color: var(--green); background: var(--green-soft); color: var(--green); }
+.access-option:has(:focus-visible) { box-shadow: 0 0 0 3px var(--accent-soft); }
+:root[data-theme="dark"] .access-option:has([value="paid"]:checked) { color: var(--orange); }
+.price.is-free strong, .buy-price.is-free strong, .price-cell.is-free { color: var(--green); }
+
+/* Reader: where the free pages of a book end */
+.reader-preview { color: var(--orange-deep); font-weight: 800; }
+:root[data-theme="dark"] .reader-preview { color: var(--orange); }
+.stage[data-locked="true"] canvas { opacity: .4; filter: blur(7px); }
+.lock-card {
+  display: grid; justify-items: center; gap: 10px; width: min(360px, calc(100vw - 32px)); margin-bottom: 60px; padding: 26px 22px 22px;
+  background: var(--surface); border: 2px dashed var(--orange); border-radius: 24px; box-shadow: var(--shadow-lg); color: var(--ink); text-align: center;
+}
+.lock-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: var(--yellow); color: #3a2a00; box-shadow: 0 3px 0 var(--yellow-deep); }
+.lock-icon .icon { width: 26px; height: 26px; }
+.lock-card strong { font-weight: 900; font-size: 1.2rem; }
+.lock-card p { color: var(--muted); font-weight: 600; line-height: 1.6; margin-bottom: 6px; }
+@media (max-height: 460px) { .lock-card { gap: 4px; padding: 14px 20px 16px; margin-bottom: 70px; } .lock-icon { display: none; } } /* a phone on its side */
+
+/* =========================================================================
+   Phones and tablets. Last in the file, so it wins over the layers above.
+   ========================================================================= */
+/* No top bar on this page: the corner shape starts at the very top, on every screen. */
+body:not(:has(.topbar))::before { top: 0; }
+.buy-box > .status { justify-self: start; }
+/* The site's name is long: it wraps on two lines instead of pushing the bar off the screen. */
+.brand { min-width: 0; }
+.brand-mark { flex: none; }
+.topbar-end { flex: none; }
+.auth { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
+.filters { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1400px) {
+  .brand-name {
+    white-space: normal; line-height: 1.25; font-size: 1.02rem; max-width: 15em; text-wrap: balance;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+}
+
+@media (max-width: 1100px) {
+  /* Names and titles wrap: a book cut to "Mathématiques · 1er tri…" can't be told from the next one. */
+  .row-main strong, .catalog-name strong, .req strong, .rank strong { white-space: normal; overflow-wrap: anywhere; }
+  .row-main small, .req small, .people small { white-space: normal; overflow-wrap: anywhere; }
+  /* The globe alone: the language list opens over it. */
+  .lang { width: 40px; height: 40px; padding: 0; justify-content: center; }
+  .lang select { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; opacity: 0; }
+}
+/* Tablets: the book list gives its date column to the title. */
+@media (min-width: 641px) and (max-width: 1000px) {
+  .books-grid { grid-template-columns: minmax(0, 1fr) 210px 76px 124px; }
+  .books-grid > :nth-child(4) { display: none; }
+}
+
+/* The menu moves to the bottom, under the thumb, with every tab in view. */
+@media (max-width: 900px) {
+  .topbar { backdrop-filter: none; background: var(--surface); } /* a filter would trap the fixed menu inside the bar */
+  .topbar-inner { flex-wrap: nowrap; height: 60px; gap: 8px; padding: 0 12px; }
+  .topbar-inner:not(:has(.tabs)) { padding-bottom: 0; }
+  .brand { flex: 1; }
+  .tabs {
+    position: fixed; inset: auto 0 0; z-index: 30; order: 0; width: auto; height: 62px; gap: 0; padding: 0 4px; justify-content: safe center;
+    background: var(--surface); border-top: 2px solid var(--line); box-shadow: 0 -8px 24px -18px var(--shadow-color);
+  }
+  .tab {
+    flex: 1 0 0; min-width: min-content; max-width: 130px; flex-direction: column; justify-content: center; gap: 3px; margin: 0; padding: 0 4px;
+    border-bottom: 0; font-size: .72rem; line-height: 1.15; text-align: center; white-space: normal;
+  }
+  .tab .icon { width: 22px; height: 22px; }
+  .tab[aria-current="page"]::before {
+    content: ""; position: absolute; top: -2px; inset-inline: 22%; height: 4px; border-radius: 0 0 4px 4px; background: var(--orange);
+  }
+  .tab-badge { position: absolute; top: 4px; inset-inline-start: calc(50% + 4px); min-width: 18px; height: 18px; padding: 0 5px; font-size: .66rem; }
+  body:has(.topbar .tabs) { padding-bottom: 62px; }
+  body:has(.topbar .tabs)::after { bottom: 62px; }
+  body::before { top: 60px; }
+  .toasts { bottom: 84px; width: max-content; max-width: calc(100vw - 32px); }
+
+  .icon-btn { width: 40px; height: 40px; }
+  .user-chip { border: 0; margin: 0; padding: 0; gap: 0; }
+  .site-footer { padding-bottom: 84px; } /* the corner blob sits under the text, not behind it */
+  body::after { width: 130px; height: 130px; }
+  .filters { position: static; }
+  .auth { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+  /* iPhones zoom the whole page into any field written smaller than 16px. */
+  input, select, textarea, .input, .lang select, .dock-page input { font-size: 16px; }
+
+  .brand { gap: 8px; }
+  .brand-mark { width: 36px; height: 36px; }
+  .brand-name { font-size: .92rem; }
+  .topbar-inner { gap: 4px; }
+  .public-login { width: 40px; padding: 0; margin: 0; }
+  .public-login span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  .container { padding: 20px 14px 56px; }
+  .page-head { gap: 16px; margin-bottom: 24px; }
+  .page-head > .btn, .page-head .search, .head-actions .btn { width: 100%; }
+  .page-head .lede { border-radius: 18px; }
+  .head-actions { width: 100%; }
+  .shelf + .shelf { margin-top: 38px; }
+  .shelf-head { margin-bottom: 18px; }
+  .shelf-head h2 { font-size: 1.05rem; }
+
+  /* Fingers need more room than a mouse. */
+  .segmented button { height: 40px; }
+  .subtab { height: 42px; }
+  .link-btn { min-height: 40px; }
+  .faq summary { padding: 14px 16px; }
+  .perm-item, .perm-group-head { min-height: 48px; }
+  .checkbox { width: 22px; height: 22px; }
+
+  /* Sign-in: the plain form becomes the poster's dashed white card. */
+  .auth-main { padding: 12px 14px 24px; }
+  .auth-card { padding: 28px 20px; background: var(--surface); border: 2px dashed var(--line-strong); border-radius: 26px; box-shadow: 0 8px 0 -2px var(--line); }
+  .auth-card h1 { font-size: 1.7rem; }
+
+  .hero { border-radius: 28px; padding: 30px 24px; margin-bottom: 26px; }
+  .hero h1 { font-size: 1.7rem; }
+  .hero::after { inset: 10px; border-radius: 20px; }
+  .landing-cta .btn { width: 100%; }
+  .landing-block { margin-top: 42px; }
+
+  /* Book page: a smaller cover, so the title and the button come sooner. */
+  .detail { gap: 18px; }
+  .detail-art { display: grid; justify-items: center; padding: 18px; }
+  .detail-art .book-cover { width: min(150px, 50vw); }
+  .buy-box { padding: 18px; }
+  .related { margin-top: 44px; }
+
+  /* Dialogs use the width of the phone, with full-width buttons. */
+  dialog.modal { width: calc(100vw - 20px); max-height: calc(100dvh - 24px); }
+  .modal-head { padding: 18px 16px 0; }
+  .modal-head .icon-btn { flex: none; }
+  .modal-body { padding: 16px; }
+  .form-actions .btn { flex: 1; }
+
+  .panel-head { padding: 16px 16px 0; }
+  .panel-body { padding: 16px; }
+  .site-footer nav { justify-content: center; width: 100%; }
+  /* Left to right, the way back sits on the corner shape: it needs its own background to be read. */
+  [dir="ltr"] .crumbs { width: fit-content; padding: 4px 12px; border-radius: 99px; background: var(--surface); }
+
+  .list-row .icon-btn, .catalog-row .icon-btn { width: 38px; }
+  .list-row .row-actions, .catalog-row .row-actions { gap: 0; }
+  .has-phone { margin-inline-start: 4px; }
+  .product-foot .status { height: auto; min-height: 28px; padding-block: 3px; white-space: normal; line-height: 1.3; }
+
+  /* A request: who, which book, then the two answers side by side. */
+  .req, .split .req { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .req-book { grid-row: auto; }
+  .req-actions { grid-column: 1; grid-row: auto; flex-direction: row; align-items: center; gap: 10px; }
+  .req-actions .btn { flex: 1; height: 42px; }
+}
+@media (max-width: 400px) {
+  .price strong { white-space: normal; } /* "Price on request" is longer than any price */
+  .history-row { grid-template-columns: 34px minmax(0, 1fr); row-gap: 6px; }
+  .history-row > .status { grid-column: 2; justify-self: start; }
+  .panel-head.row { flex-wrap: wrap; }
+  .catalog-row, [dir="rtl"] .catalog-row { gap: 8px; padding: 10px 12px; }
+  .catalog-icon { width: 34px; height: 34px; }
+  .catalog-name strong { font-size: .84rem; }
+  .list-row .icon-btn, .catalog-row .icon-btn { width: 34px; }
+}
+
+/* Reader on phones: the page gets the space, the tools stay reachable. */
+@media (max-width: 640px) {
+  .reader-top { gap: 4px; height: 52px; padding: 0 6px; }
+  .reader-lock { display: none; }
+  .reader-title strong { font-size: .92rem; }
+  .reader-title small { white-space: nowrap; }
+  .reader-switch { padding: 0 12px; }
+  .dock { bottom: 10px; gap: 0; max-width: calc(100vw - 12px); }
+  .dock .icon-btn { width: 42px; height: 42px; }
+  .dock-page input { height: 38px; }
+}
+@media (max-width: 360px) {
+  .tab { font-size: .64rem; padding: 0 2px; }
+  .reader-switch { width: 40px; padding: 0; justify-content: center; }
+  .reader-switch span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }

@@ -6,7 +6,16 @@ import { formatSize } from "@/lib/format";
 import { Icon } from "./icons";
 import { useUI } from "./UIProvider";
 
-export function FileDrop({ name = "pdf" }: { name?: string }) {
+export function FileDrop({
+  name = "pdf",
+  label,
+  required = true,
+}: {
+  name?: string;
+  /** Which PDF this is, when a form or dialog has several. */
+  label?: string;
+  required?: boolean;
+}) {
   const { t } = useUI();
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -27,8 +36,8 @@ export function FileDrop({ name = "pdf" }: { name?: string }) {
         type="file"
         name={name}
         accept="application/pdf,.pdf"
-        required
-        aria-label={t.pdfFile}
+        required={required}
+        aria-label={label ? `${t.pdfFile} · ${label}` : t.pdfFile}
         onChange={(event) => {
           const chosen = event.currentTarget.files?.[0] ?? null;
           event.currentTarget.setCustomValidity(chosen && chosen.size > MAX_PDF_BYTES ? t.tooBig : "");

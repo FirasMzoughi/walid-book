@@ -137,7 +137,7 @@ export default async function ProfilePage() {
                           {request.section_name} · {formatDate(request.created_at, locale)}
                         </small>
                       </span>
-                      <span className="num history-price">{formatPrice(request.price, locale, t.free)}</span>
+                      <span className="num history-price">{formatPrice(request.price, locale, t.noPrice)}</span>
                       <StatusBadge status={request.status} t={t} />
                     </Link>
                   ))}

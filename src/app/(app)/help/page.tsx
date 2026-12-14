@@ -4,6 +4,7 @@ import { Steps } from "@/components/Steps";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/library";
 import { getI18n } from "@/lib/locale";
+import { PREVIEW_PAGES } from "@/lib/preview";
 
 export async function generateMetadata() {
   return { title: (await getI18n()).t.help };
@@ -18,6 +19,7 @@ export default async function HelpPage() {
     { q: t.faq2q, a: t.faq2a },
     { q: t.faq3q, a: t.faq3a },
     { q: t.faq4q, a: t.faq4a },
+    { q: t.faq5q, a: t.faq5a.replace("{n}", String(PREVIEW_PAGES)) },
   ];
 
   return (

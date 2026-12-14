@@ -28,7 +28,7 @@ export function RequestRow({ request, t, locale }: { request: Row; t: Messages; 
         <span>
           <strong dir="auto">{request.book_title}</strong>
           <small dir="auto">
-            {request.section_name} · <span className="num">{formatPrice(request.price, locale, t.free)}</span>
+            {request.section_name} · <span className="num">{formatPrice(request.price, locale, t.noPrice)}</span>
           </small>
         </span>
       </div>

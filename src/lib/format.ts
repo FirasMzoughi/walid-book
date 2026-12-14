@@ -1,4 +1,5 @@
 import type { Locale } from "./i18n";
+import type { Version } from "./versions";
 
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -29,5 +30,9 @@ export function fold(value: string): string {
     .replace(/ى/g, "ي");
 }
 
-/** Where the browser remembers the last page opened — per account, since school computers are shared. */
-export const readingKey = (userId: number, bookId: number) => `reading:${userId}:${bookId}`;
+/**
+ * Where the browser remembers the last page opened — per account, since school computers are
+ * shared, and per version, since the two PDFs of a book do not have the same pages.
+ */
+export const readingKey = (userId: number, bookId: number, version: Version = "web") =>
+  `reading:${userId}:${bookId}${version === "phone" ? ":phone" : ""}`;

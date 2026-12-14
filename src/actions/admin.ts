@@ -12,6 +12,7 @@ import { EDITABLE_KEYS, MAX_TEXT, textSetting } from "@/lib/texts";
 import { getSection } from "@/lib/library";
 import { countPages, rememberPdf, removeBookFiles, warmCache } from "@/lib/pdf";
 import { BOOKS_BUCKET, putFile } from "@/lib/storage";
+import { toVersion } from "@/lib/versions";
 
 // Every exported function here is a public endpoint: each one starts with requireAdmin().
 
@@ -23,21 +24,32 @@ function done(ok: "saved" | "deleted" = "saved"): ActionState {
 const validTitle = (value: string) => value.length > 0 && value.length <= 120;
 const idOf = (form: FormData, name = "id") => intOf(form.get(name));
 
-/** Subject, term, price and description, shared by the add and edit forms. */
+/**
+ * Subject, term, price and description, shared by the add and edit forms. A paid book needs a
+ * real price: a missing one is refused, never read as free. A free book's price is null: not asked.
+ */
 async function readBookDetails(form: FormData) {
   const subject = text(form, "subject");
   const term = idOf(form, "term");
-  const price = Math.round(Number(String(form.get("price") ?? "0").replace(",", ".")) * 1000) / 1000;
+  const free = form.get("access") === "free";
+  const price = Math.round(Number(text(form, "price").replace(",", ".")) * 1000) / 1000;
+  if (!free && !(price > 0 && price < 100000)) return { error: "priceRequired" } as const;
   const knownSubject = await q.get("SELECT 1 FROM subjects WHERE key = ?", subject);
   const knownTerm = await q.get("SELECT 1 FROM terms WHERE id = ?", term);
   return {
     subject: knownSubject ? subject : "other",
     term: knownTerm ? term : 0,
-    price: Number.isFinite(price) && price >= 0 && price < 100000 ? price : 0,
+    free,
+    price: free ? null : price,
     description: text(form, "description").slice(0, 2000),
   };
 }
-const fileOf = (id: number) => q.get<{ file: string }>("SELECT file FROM books WHERE id = ?", id);
+type BookFiles = { file: string; phone_file: string | null };
+const filesOf = (id: number) => q.get<BookFiles>("SELECT file, phone_file FROM books WHERE id = ?", id);
+
+/** Removes a book's one or two PDFs, with their rendered pages. */
+const removeAllFiles = (book: BookFiles) =>
+  Promise.all([book.file, book.phone_file].filter((file) => file !== null).map(removeBookFiles));
 
 /* ---------------------------------------------------------------- Chapters */
 
@@ -60,9 +72,9 @@ export async function renameSection(_: ActionState, form: FormData): Promise<Act
 export async function deleteSection(_: ActionState, form: FormData): Promise<ActionState> {
   await requireAdmin();
   const id = idOf(form);
-  const files = await q.all<{ file: string }>("SELECT file FROM books WHERE section_id = ?", id);
+  const books = await q.all<BookFiles>("SELECT file, phone_file FROM books WHERE section_id = ?", id);
   await q.run("DELETE FROM sections WHERE id = ?", id);
-  await Promise.all(files.map((book) => removeBookFiles(book.file)));
+  await Promise.all(books.map(removeAllFiles));
   return done("deleted");
 }
 
@@ -87,6 +99,7 @@ async function savePdf(upload: FormDataEntryValue | null) {
   return { file, pages };
 }
 
+/** Adds a book with its first PDF. A phone version is then sent with replaceBookFile. */
 export async function createBook(_: ActionState, form: FormData): Promise<ActionState> {
   await requireAdmin();
   const sectionId = idOf(form, "sectionId");
@@ -94,21 +107,23 @@ export async function createBook(_: ActionState, form: FormData): Promise<Action
   if (!validTitle(title) || !(await getSection(sectionId))) return { error: "required" };
 
   const details = await readBookDetails(form);
+  if ("error" in details) return details;
   const saved = await savePdf(form.get("pdf"));
   if ("error" in saved) return saved;
-  await q.run(
-    `INSERT INTO books (section_id, title, file, pages, subject, term, price, description)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  const book = await q.get<{ id: number }>(
+    `INSERT INTO books (section_id, title, file, pages, subject, term, free, price, description)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     sectionId,
     title,
     saved.file,
     saved.pages,
     details.subject,
     details.term,
-    details.price,
+    details.free,
+    details.price ?? 0,
     details.description,
   );
-  return done();
+  return { ...done(), id: book?.id };
 }
 
 export async function updateBook(_: ActionState, form: FormData): Promise<ActionState> {
@@ -117,13 +132,16 @@ export async function updateBook(_: ActionState, form: FormData): Promise<Action
   const sectionId = idOf(form, "sectionId");
   if (!validTitle(title) || !(await getSection(sectionId))) return { error: "required" };
   const details = await readBookDetails(form);
+  if ("error" in details) return details;
+  // A book made free keeps its last price, ready for the day it is sold again.
   await q.run(
-    `UPDATE books SET title = ?, section_id = ?, subject = ?, term = ?, price = ?, description = ?
-     WHERE id = ?`,
+    `UPDATE books SET title = ?, section_id = ?, subject = ?, term = ?, free = ?, price = COALESCE(?, price),
+       description = ? WHERE id = ?`,
     title,
     sectionId,
     details.subject,
     details.term,
+    details.free,
     details.price,
     details.description,
     idOf(form),
@@ -131,27 +149,45 @@ export async function updateBook(_: ActionState, form: FormData): Promise<Action
   return done();
 }
 
-/** A new PDF for the same book: its title and its readers' access are kept. */
+/**
+ * A new PDF for one version of a book: its title and its readers' access are kept.
+ * Also how a book gets its phone version in the first place.
+ */
 export async function replaceBookFile(_: ActionState, form: FormData): Promise<ActionState> {
   await requireAdmin();
   const id = idOf(form);
-  const book = await fileOf(id);
+  const phone = toVersion(form.get("version")) === "phone";
+  const book = await filesOf(id);
   if (!book) return { error: "required" };
 
   const saved = await savePdf(form.get("pdf"));
   if ("error" in saved) return saved;
-  await q.run("UPDATE books SET file = ?, pages = ? WHERE id = ?", saved.file, saved.pages, id);
-  await removeBookFiles(book.file);
+  const columns = phone ? "phone_file = ?, phone_pages = ?" : "file = ?, pages = ?";
+  await q.run(`UPDATE books SET ${columns} WHERE id = ?`, saved.file, saved.pages, id);
+  const old = phone ? book.phone_file : book.file;
+  if (old) await removeBookFiles(old);
   return done();
+}
+
+/** Back to a single PDF, which then opens on every screen. */
+export async function deletePhoneFile(_: ActionState, form: FormData): Promise<ActionState> {
+  await requireAdmin();
+  const id = idOf(form);
+  const book = await filesOf(id);
+  if (book?.phone_file) {
+    await q.run("UPDATE books SET phone_file = NULL, phone_pages = NULL WHERE id = ?", id);
+    await removeBookFiles(book.phone_file);
+  }
+  return done("deleted");
 }
 
 export async function deleteBook(_: ActionState, form: FormData): Promise<ActionState> {
   await requireAdmin();
   const id = idOf(form);
-  const book = await fileOf(id);
+  const book = await filesOf(id);
   if (book) {
     await q.run("DELETE FROM books WHERE id = ?", id);
-    await removeBookFiles(book.file);
+    await removeAllFiles(book);
   }
   return done("deleted");
 }

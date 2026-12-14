@@ -40,6 +40,7 @@ export default async function MyBooksPage() {
         id: book.id,
         title: book.title,
         pages: book.pages,
+        phonePages: book.phone_pages,
         version: coverVersion(book),
       })),
     }));
@@ -84,7 +85,7 @@ export default async function MyBooksPage() {
                     </small>
                   </span>
                 </span>
-                <span className="hide-sm num muted">{formatPrice(request.price, locale, t.free)}</span>
+                <span className="hide-sm num muted">{formatPrice(request.price, locale, t.noPrice)}</span>
                 <StatusBadge status={request.status} t={t} />
               </Link>
             ))}

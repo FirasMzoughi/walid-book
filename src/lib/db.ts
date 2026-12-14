@@ -48,6 +48,11 @@ CREATE TABLE IF NOT EXISTS books (
   description text NOT NULL DEFAULT '',
   created_at text NOT NULL DEFAULT ${NOW}
 );
+-- The second PDF, for phones, came later: added to databases that already have books.
+ALTER TABLE books ADD COLUMN IF NOT EXISTS phone_file text;
+ALTER TABLE books ADD COLUMN IF NOT EXISTS phone_pages integer;
+-- Free books are marked by the administrator. A price of 0 alone opens nothing.
+ALTER TABLE books ADD COLUMN IF NOT EXISTS free boolean NOT NULL DEFAULT false;
 
 CREATE TABLE IF NOT EXISTS permissions (
   user_id integer NOT NULL REFERENCES users(id) ON DELETE CASCADE,
