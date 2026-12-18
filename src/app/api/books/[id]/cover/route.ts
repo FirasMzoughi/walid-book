@@ -10,8 +10,12 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   const book = await getBook(Number((await params).id));
   if (!book) return new Response(null, { status: 404 });
 
-  const image = await coverImage(book.file);
+  const { image, final } = await coverImage(book.file);
   return new Response(new Uint8Array(image), {
-    headers: { "Content-Type": "image/jpeg", "Cache-Control": "private, max-age=86400" },
+    headers: {
+      "Content-Type": "image/jpeg",
+      // A stand-in cover is not kept, so the sharper one shows as soon as it is ready.
+      "Cache-Control": final ? "private, max-age=86400" : "private, no-store",
+    },
   });
 }

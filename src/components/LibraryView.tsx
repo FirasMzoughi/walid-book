@@ -91,7 +91,7 @@ export function LibraryView({
               const read = progress[book.id];
               return (
                 <Link key={book.id} href={`/read/${book.id}`} className="book">
-                  <Cover id={book.id} version={book.version} />
+                  <Cover id={book.id} version={book.version} look="3d" />
                   <div className="book-info">
                     <span className="book-title">
                       <bdi>{book.title}</bdi>

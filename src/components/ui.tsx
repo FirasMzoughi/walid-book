@@ -36,14 +36,7 @@ export function Brand({ name }: { name: string }) {
   );
 }
 
-export function Cover({ id, version }: { id: number; version: string }) {
-  return (
-    <div className="book-cover">
-      {/* eslint-disable-next-line @next/next/no-img-element -- private image, served per user */}
-      <img src={`/api/books/${id}/cover?v=${version}`} alt="" loading="lazy" draggable={false} />
-    </div>
-  );
-}
+export { Cover } from "./Cover";
 
 /** Built-in subjects keep their own pictures; the administrator's new ones get a label. */
 export function SubjectIcon({ subject }: { subject: string }) {

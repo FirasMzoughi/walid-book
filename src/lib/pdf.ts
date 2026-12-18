@@ -30,7 +30,10 @@ export async function countPages(data: Buffer): Promise<number> {
 type Doc = Awaited<ReturnType<typeof openPdf>>;
 
 const READ_WIDTH = 1600;
-const COVER_WIDTH = 420;
+/** Sharp on phone screens (covers up to about 170 points wide, at 3x) and on the book page. */
+const COVER_WIDTH = 600;
+/** What covers were drawn at before: still served while the sharper one is made. */
+const OLD_COVER_WIDTH = 420;
 
 /** The last few PDFs read, so turning pages does not download the whole book each time. */
 const recentPdfs = new Map<string, Buffer>();
@@ -76,27 +79,58 @@ const cachePath = (file: string, pageNumber: number, width: number) =>
 
 const store = (target: string, image: Buffer) => putFile(CACHE_BUCKET, target, image, "image/jpeg");
 
-async function cachedPage(file: string, pageNumber: number, width: number): Promise<Buffer> {
-  const target = cachePath(file, pageNumber, width);
-  const cached = await getFile(CACHE_BUCKET, target);
-  if (cached) return cached;
+async function renderAndStore(file: string, pageNumber: number, width: number): Promise<Buffer> {
   const doc = await openBook(file);
   try {
     const image = await render(doc, pageNumber, width);
     // A failed cache write must not stop the reader from getting the page.
-    await store(target, image).catch(() => {});
+    await store(cachePath(file, pageNumber, width), image).catch(() => {});
     return image;
   } finally {
     await doc.destroy();
   }
 }
 
+async function cachedPage(file: string, pageNumber: number, width: number): Promise<Buffer> {
+  return (await getFile(CACHE_BUCKET, cachePath(file, pageNumber, width))) ?? renderAndStore(file, pageNumber, width);
+}
+
 /** False once the book was deleted or its PDF replaced. */
 const stillInUse = async (file: string) =>
   (await q.get("SELECT 1 FROM books WHERE file = ? OR phone_file = ?", file, file)) !== undefined;
 
-export function coverImage(file: string) {
-  return cachedPage(file, 1, COVER_WIDTH);
+/**
+ * The cover, and whether it is the final one. A book whose cover was drawn at the old size gets
+ * that one at once, while the sharper one is made in the background: right after an update,
+ * every cover is missing at the new size, and drawing them all at once would mean downloading
+ * every PDF together.
+ */
+export async function coverImage(file: string): Promise<{ image: Buffer; final: boolean }> {
+  const cover = await getFile(CACHE_BUCKET, cachePath(file, 1, COVER_WIDTH));
+  if (cover) return { image: cover, final: true };
+  const old = await getFile(CACHE_BUCKET, cachePath(file, 1, OLD_COVER_WIDTH));
+  if (old) {
+    redrawCover(file);
+    return { image: old, final: false };
+  }
+  return { image: await renderAndStore(file, 1, COVER_WIDTH), final: true };
+}
+
+const redrawing = new Set<string>();
+let redraws = Promise.resolve();
+
+/** Draws covers at the new size one at a time, then drops the old picture. */
+function redrawCover(file: string) {
+  if (redrawing.has(file)) return;
+  redrawing.add(file);
+  redraws = redraws
+    .then(async () => {
+      if (!(await stillInUse(file))) return;
+      await renderAndStore(file, 1, COVER_WIDTH);
+      await removeFiles(CACHE_BUCKET, [cachePath(file, 1, OLD_COVER_WIDTH)]);
+    })
+    .catch(() => {})
+    .finally(() => redrawing.delete(file));
 }
 
 const warming = new Set<string>();

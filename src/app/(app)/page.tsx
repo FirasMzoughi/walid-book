@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { Landing } from "@/components/Landing";
 import { type StoreBook, StoreView } from "@/components/StoreView";
-import { Empty } from "@/components/ui";
+import { Cover, Empty } from "@/components/ui";
 import { getUser, hasUsers, requireUser } from "@/lib/auth";
 import { priceLabel } from "@/lib/catalog";
 import { coverVersion, getCatalog, listBooks, listSections, ownershipFor } from "@/lib/library";
@@ -92,8 +92,7 @@ export default async function StorePage({ searchParams }: { searchParams: Promis
           <div className="hero-fan" aria-hidden="true">
             {fan.map((book, index) => (
               <div key={book.id} className={`fan-${index}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- private image, served per user */}
-                <img src={`/api/books/${book.id}/cover?v=${coverVersion(book)}`} alt="" draggable={false} />
+                <Cover id={book.id} version={coverVersion(book)} look="3d" />
               </div>
             ))}
             <span className="hero-seal">

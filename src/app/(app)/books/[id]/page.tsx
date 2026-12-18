@@ -71,7 +71,7 @@ export default async function BookPage({ params }: Props) {
 
       <div className="detail">
         <div className="detail-art">
-          <Cover id={book.id} version={coverVersion(book)} />
+          <Cover id={book.id} version={coverVersion(book)} look="3d" />
         </div>
 
         <div className="detail-info">

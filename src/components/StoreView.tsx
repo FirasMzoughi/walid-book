@@ -190,7 +190,7 @@ export function ProductCard({ book, catalog }: { book: StoreBook; catalog: Catal
   return (
     <Link href={readable ? `/read/${book.id}` : `/books/${book.id}`} className={`product tone-${tone}`}>
       <div className="product-art">
-        <Cover id={book.id} version={book.version} />
+        <Cover id={book.id} version={book.version} look="3d" />
         {owned && (
           <span className="product-owned" title={t.statusOwned}>
             <Icon.Check />

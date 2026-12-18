@@ -41,7 +41,7 @@ export function VersionChoice({ book, back, t }: { book: Book; back: string; t: 
       </Link>
       <div className="choice-card">
         <div className="choice-cover">
-          <Cover id={book.id} version={coverVersion(book)} />
+          <Cover id={book.id} version={coverVersion(book)} look="3d" />
         </div>
         <h1 dir="auto">{book.title}</h1>
         <p className="lede">{t.chooseVersion}</p>

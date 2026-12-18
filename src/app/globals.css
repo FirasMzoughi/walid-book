@@ -299,7 +299,7 @@ a.row-main:hover strong { color: var(--accent); }
 }
 .row-actions { display: flex; justify-content: flex-end; gap: 2px; }
 .thumb { flex: none; width: 36px; }
-.thumb .book-cover { border-radius: 2px 4px 4px 2px; }
+.thumb .cover-book, [dir="rtl"] .thumb .cover-book { border-radius: 2px; }
 .sections-grid { grid-template-columns: minmax(0, 1fr) 110px auto; }
 .books-grid { grid-template-columns: minmax(0, 1fr) 230px 90px 120px auto; }
 .users-grid { grid-template-columns: minmax(0, 1fr) 130px 120px 120px 20px; }
@@ -329,23 +329,86 @@ a.row-main:hover strong { color: var(--accent); }
 .shelf-head .pill { translate: 0 -2px; }
 .books { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 168px)); gap: 36px 32px; }
 .book { display: grid; gap: 12px; align-content: start; }
+/*
+ * Covers. The slot (.book-cover) keeps its place in the layout; the book inside (.cover-book)
+ * takes the cover's own shape (--r, set once the picture has loaded), so a first page that is
+ * wider or taller than usual is shown whole instead of being cut.
+ */
 .book-cover {
-  position: relative; aspect-ratio: 1 / 1.38; overflow: hidden;
+  position: relative; aspect-ratio: 1 / 1.38; container-type: size;
+  display: grid; place-items: center;
+}
+.cover-book {
+  --r: .7246;
+  position: relative; width: min(100cqw, 100cqh * var(--r)); aspect-ratio: var(--r);
   border-radius: 3px 7px 7px 3px; background: var(--sunken);
   box-shadow: 0 1px 1px rgb(0 0 0 / .08), 0 10px 22px -10px rgb(0 0 0 / .35);
-  transition: transform .3s var(--ease), box-shadow .3s var(--ease);
+  transition: transform .45s var(--ease), box-shadow .3s var(--ease);
 }
-.book-cover img { width: 100%; height: 100%; object-fit: cover; user-select: none; pointer-events: none; }
+.cover-book img {
+  display: block; width: 100%; height: 100%; object-fit: contain; border-radius: inherit;
+  user-select: none; pointer-events: none;
+}
+.cover-book.is-loaded img { object-fit: cover; }
 /* The spine: a fold of shade and light along the binding edge. */
-.book-cover::after {
-  content: ""; position: absolute; inset: 0; pointer-events: none;
+.cover-book::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
   background: linear-gradient(90deg, rgb(0 0 0 / .2), rgb(0 0 0 / .04) 3%, rgb(255 255 255 / .12) 4%, transparent 8%);
 }
-[dir="rtl"] .book-cover { border-radius: 7px 3px 3px 7px; }
-[dir="rtl"] .book-cover::after {
+[dir="rtl"] .cover-book { border-radius: 7px 3px 3px 7px; }
+[dir="rtl"] .cover-book::after {
   background: linear-gradient(270deg, rgb(0 0 0 / .2), rgb(0 0 0 / .04) 3%, rgb(255 255 255 / .12) 4%, transparent 8%);
 }
-a.book:hover .book-cover { transform: translateY(-4px); box-shadow: 0 1px 1px rgb(0 0 0 / .08), 0 18px 30px -12px rgb(0 0 0 / .4); }
+
+/*
+ * Standing books (look="3d"): turned a little so the edge of the pages shows on the open
+ * side, with a shadow on the shelf. The picture itself stays flat and sharp.
+ */
+.book-cover.is-3d { perspective: 700px; place-items: end center; }
+.book-cover.is-3d::before {
+  content: ""; position: absolute; z-index: -1; inset-inline: 6% 2%; bottom: -5px; height: 14px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgb(0 0 0 / .34), transparent);
+}
+[dir="rtl"] .book-cover.is-3d::before { inset-inline: 2% 6%; }
+.is-3d .cover-book {
+  --turn: -28deg; /* the open side (right in a left-to-right book) comes forward */
+  transform-style: preserve-3d; transform: rotateY(var(--turn));
+  border-radius: 2px 4px 4px 2px;
+  box-shadow: 0 1px 1px rgb(0 0 0 / .1), 0 14px 22px -12px rgb(0 0 0 / .45);
+}
+[dir="rtl"] .is-3d .cover-book { --turn: 28deg; border-radius: 4px 2px 2px 4px; }
+/* A soft sheen across the cover, over the spine fold. */
+.is-3d .cover-book::after {
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .26), rgb(0 0 0 / .05) 3.5%, rgb(255 255 255 / .2) 4.5%, transparent 9%),
+    linear-gradient(115deg, rgb(255 255 255 / .16), transparent 38%);
+}
+[dir="rtl"] .is-3d .cover-book::after {
+  background:
+    linear-gradient(270deg, rgb(0 0 0 / .26), rgb(0 0 0 / .05) 3.5%, rgb(255 255 255 / .2) 4.5%, transparent 9%),
+    linear-gradient(245deg, rgb(255 255 255 / .16), transparent 38%);
+}
+/* The block of pages, folded back from the open edge; the back cover closes it. */
+.cover-pages {
+  position: absolute; top: 2px; bottom: 2px; left: 100%; width: 12%;
+  transform-origin: left center; transform: rotateY(90deg);
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / .12), transparent 35%, transparent calc(100% - 2px), rgb(0 0 0 / .35) calc(100% - 2px)),
+    repeating-linear-gradient(90deg, #fffdf8 0 1px, #e6dfd1 1px 2px);
+}
+[dir="rtl"] .cover-pages {
+  left: auto; right: 100%; transform-origin: right center; transform: rotateY(-90deg);
+  background:
+    linear-gradient(270deg, rgb(0 0 0 / .12), transparent 35%, transparent calc(100% - 2px), rgb(0 0 0 / .35) calc(100% - 2px)),
+    repeating-linear-gradient(270deg, #fffdf8 0 1px, #e6dfd1 1px 2px);
+}
+/* On hover the book turns to face the reader. */
+a.book:hover .cover-book { transform: translateY(-4px); box-shadow: 0 1px 1px rgb(0 0 0 / .08), 0 18px 30px -12px rgb(0 0 0 / .4); }
+a.book:hover .is-3d .cover-book, .product:hover .is-3d .cover-book {
+  transform: translateY(-5px) rotateY(calc(var(--turn) * .45));
+  box-shadow: 0 1px 1px rgb(0 0 0 / .1), 0 22px 30px -14px rgb(0 0 0 / .45);
+}
+@media (prefers-reduced-motion: reduce) { .cover-book { transition: none; } }
 .book-info { display: grid; gap: 4px; }
 .book-title {
   font-weight: 600; line-height: 1.4;
@@ -568,11 +631,10 @@ body { background: var(--paper) radial-gradient(90% 60% at 100% -10%, color-mix(
 .hero-owned { margin-top: 22px; }
 .hero-fan { position: relative; height: 270px; }
 .hero-fan > div {
-  position: absolute; top: 50%; left: 50%; width: 150px; aspect-ratio: 1 / 1.38; overflow: hidden; border-radius: 4px 9px 9px 4px;
-  background: #ece6da; box-shadow: 0 2px 3px rgb(0 0 0 / .15), 0 26px 40px -16px rgb(0 0 0 / .6);
+  position: absolute; top: 50%; left: 50%; width: 150px;
   transition: transform .5s var(--ease);
 }
-.hero-fan img { width: 100%; height: 100%; object-fit: cover; }
+.hero-fan .cover-book { box-shadow: 0 2px 3px rgb(0 0 0 / .15), 0 26px 40px -16px rgb(0 0 0 / .6); }
 .hero-fan .fan-0 { transform: translate(-50%, -50%) translateX(-95px) rotate(-11deg) scale(.88); }
 .hero-fan .fan-1 { transform: translate(-50%, -50%) translateX(95px) rotate(10deg) scale(.88); }
 .hero-fan .fan-2 { transform: translate(-50%, -50%) translateY(-6px); z-index: 1; }
@@ -641,9 +703,7 @@ body { background: var(--paper) radial-gradient(90% 60% at 100% -10%, color-mix(
   position: relative; display: grid; place-items: center; padding: 22px 24px 18px;
   background: linear-gradient(160deg, var(--tone-soft), color-mix(in srgb, var(--tone-soft) 40%, var(--surface)));
 }
-.product-art .book-cover { width: 100%; max-width: 136px; }
-.product:hover .book-cover { transform: translateY(-3px) rotate(-1.5deg); }
-[dir="rtl"] .product:hover .book-cover { transform: translateY(-3px) rotate(1.5deg); }
+.product-art .book-cover { width: 100%; max-width: 150px; }
 .product-owned {
   position: absolute; top: 12px; inset-inline-end: 12px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%;
   background: var(--accent); color: var(--accent-ink); box-shadow: 0 4px 10px -3px var(--accent);
@@ -662,7 +722,7 @@ body { background: var(--paper) radial-gradient(90% 60% at 100% -10%, color-mix(
 [dir="rtl"] .product:hover .product-cta .icon { translate: -3px 0; }
 @media (max-width: 520px) {
   .products { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .product-art { padding: 18px 18px 14px; }
+  .product-art { padding: 14px 8px 12px; }
   .product-body { padding: 12px; }
   .product-foot { flex-direction: column; align-items: flex-start; }
 }
@@ -687,7 +747,8 @@ body { background: var(--paper) radial-gradient(90% 60% at 100% -10%, color-mix(
   position: sticky; top: 96px; padding: 34px; border-radius: 20px;
   background: linear-gradient(160deg, var(--accent-soft), var(--sunken));
 }
-.detail-art .book-cover { box-shadow: 0 2px 3px rgb(0 0 0 / .1), 0 34px 50px -24px rgb(0 0 0 / .55); }
+.detail-art .cover-book { box-shadow: 0 2px 3px rgb(0 0 0 / .1), 0 34px 50px -24px rgb(0 0 0 / .55); }
+.detail-art .is-3d { perspective: 1200px; }
 .detail-info { display: grid; gap: 12px; align-content: start; padding-top: 6px; }
 .detail-info h1 { line-height: 1.3; }
 .detail-desc { color: var(--ink-2); font-size: 1rem; max-width: 62ch; white-space: pre-line; }
@@ -1266,6 +1327,7 @@ body::after { top: auto; bottom: 0; right: -30px; }
 /* Cards: the poster's grey-dashed white card with a soft lift. */
 .product { box-shadow: 0 10px 24px -20px var(--shadow-color); }
 .product-art { margin: 10px 10px 0; }
+@media (max-width: 520px) { .product-art { margin: 6px 6px 0; } }
 .product-owned { width: 30px; height: 30px; border: 3px solid #fff; }
 
 /* Dashboard tiles: never let the revenue figure spill out. */
